@@ -1,0 +1,1256 @@
+[gd_scene format=3 uid="uid://bac6rqssj03ar"]
+
+[ext_resource type="Script" uid="uid://dtowbocmj476p" path="res://CSS/ControlCSS.gd" id="1_rm5vh"]
+[ext_resource type="Script" uid="uid://cq71cporo46lc" path="res://CSS/PanelCSS.gd" id="2_ui1t7"]
+[ext_resource type="Script" uid="uid://oxlajmcpj6ga" path="res://CSS/ScrollContainerCSS.gd" id="3_1eold"]
+[ext_resource type="Script" uid="uid://bcan6eune6gw3" path="res://CSS/ButtonCSS.gd" id="3_vi7yt"]
+[ext_resource type="Script" uid="uid://si7cjn4f0vpu" path="res://CSS/VBoxContainerCSS.gd" id="4_uatac"]
+[ext_resource type="Texture2D" uid="uid://cvd6cimbhhtu8" path="res://Assets/loading_circle.png" id="5_1eold"]
+[ext_resource type="Script" uid="uid://e0687jlh8o6u" path="res://CSS/TextureRectCSS.gd" id="6_uatac"]
+[ext_resource type="Script" uid="uid://j0wxshqcovmo" path="res://CSS/LabelCSS.gd" id="8_n67dm"]
+[ext_resource type="Texture2D" uid="uid://cp4sa8pttmb1f" path="res://Assets/ic_add.png" id="8_wlkva"]
+[ext_resource type="Texture2D" uid="uid://f2qbmlmydqyo" path="res://Assets/ic_search.png" id="17_3f3uv"]
+[ext_resource type="Script" uid="uid://cq0hteqdr1fh4" path="res://CSS/TextureButtonCSS.gd" id="18_wefmr"]
+
+[sub_resource type="GDScript" id="GDScript_1eold"]
+script/source = "
+@tool
+extends ControlCSS
+
+@onready var Page: ControlCSS = %Page
+
+# Filtros por período
+@onready var DayBtn: ButtonCSS = %DayBtn
+@onready var MonthBtn: ButtonCSS = %MonthBtn
+@onready var YearBtn: ButtonCSS = %YearBtn
+@onready var AllBtn: ButtonCSS = %AllBtn
+
+# Búsqueda por ID de factura
+@onready var SearchTxt: LineEditCSS = %SearchTxt
+@onready var SearchBtn: TextureButtonCSS = %SearchBtn
+
+# Lista y estados
+@onready var InvoicesContainer: VBoxContainerCSS = %InvoicesContainer
+@onready var InvoiceDetails: PanelCSS = %InvoiceDetails
+@onready var InvoiceDetailContainer: VBoxContainerCSS = %InvoiceDetailContainer
+@onready var LoadingCircle: TextureRectCSS = %LoadingCircle
+@onready var ErrorTxt: LabelCSS = %ErrorTxt
+@onready var LoadingCircleAnim: AnimationPlayer = %LoadingCircleAnim
+
+const INVOICE_SCENE := preload(\"uid://dkkyx7la6quf3\")
+
+# all, day, month o year
+var _filter_mode: String = \"all\"
+
+# Evita que una respuesta anterior sobrescriba una búsqueda nueva.
+var _request_id: int = 0
+
+# Relaciona el ID del usuario con su nombre.
+var _users_by_id: Dictionary = {}
+
+
+func _ready() -> void:
+	super._ready()
+
+	if Engine.is_editor_hint():
+		return
+
+	DayBtn.pressed.connect(_on_day_pressed)
+	MonthBtn.pressed.connect(_on_month_pressed)
+	YearBtn.pressed.connect(_on_year_pressed)
+	AllBtn.pressed.connect(_on_all_pressed)
+
+	SearchBtn.pressed.connect(_on_search_pressed)
+	SearchTxt.text_submitted.connect(_on_search_submitted)
+
+	Page.visible = false
+	LoadingCircle.visible = true
+	ErrorTxt.visible = false
+	LoadingCircleAnim.play(\"rotate\")
+
+	# Intentamos obtener los nombres de los usuarios.
+	# Si el endpoint no está disponible por permisos,
+	# las facturas igualmente se cargarán usando el ID.
+	await _load_user_names()
+
+	await _load_invoices()
+
+
+# ---------------------------------------------------------
+# FILTROS
+# ---------------------------------------------------------
+
+func _on_day_pressed() -> void:
+	_filter_mode = \"day\"
+	await _load_invoices()
+
+
+func _on_month_pressed() -> void:
+	_filter_mode = \"month\"
+	await _load_invoices()
+
+
+func _on_year_pressed() -> void:
+	_filter_mode = \"year\"
+	await _load_invoices()
+
+
+func _on_all_pressed() -> void:
+	_filter_mode = \"all\"
+	await _load_invoices()
+
+
+func _on_search_pressed() -> void:
+	await _load_invoices()
+
+
+func _on_search_submitted(_text: String) -> void:
+	await _load_invoices()
+
+
+# ---------------------------------------------------------
+# CARGA DE FACTURAS
+# ---------------------------------------------------------
+
+
+func _load_invoices() -> void:
+	_request_id += 1
+	var current_request_id := _request_id
+
+	LoadingCircle.visible = true
+	LoadingCircleAnim.play(\"rotate\")
+	ErrorTxt.visible = false
+	Page.visible = false
+
+	var query := _build_period_query()
+
+	# Buscar por ID si el campo no está vacío.
+	var search_id := SearchTxt.text.strip_edges()
+
+	if not search_id.is_empty():
+		query[\"id\"] = search_id
+
+	var response: Dictionary = await BackendClient.get_ventas(query)
+
+	if current_request_id != _request_id:
+		return
+
+	LoadingCircle.visible = false
+
+	if not response.get(\"ok\", false):
+		_show_error(response)
+		return
+
+	var invoices: Variant = response.get(\"data\", [])
+
+	if not invoices is Array:
+		_show_error({
+			\"status\": 500,
+			\"data\": {
+				\"detail\": \"La respuesta de ventas no tiene el formato esperado.\"
+			}
+		})
+		return
+
+	_render_invoices(invoices)
+	Page.visible = true
+
+# ---------------------------------------------------------
+# CONSTRUCCIÓN DE LOS PARÁMETROS DE FECHA
+# ---------------------------------------------------------
+func _build_period_query() -> Dictionary:
+	var query: Dictionary = {}
+
+	var date_info := Time.get_datetime_dict_from_system()
+
+	match _filter_mode:
+		\"day\":
+			query[\"periodo\"] = \"dia\"
+			query[\"fecha\"] = \"%04d-%02d-%02d\" % [
+				date_info.year,
+				date_info.month,
+				date_info.day
+			]
+
+		\"month\":
+			query[\"periodo\"] = \"mes\"
+			query[\"mes\"] = \"%04d-%02d\" % [
+				date_info.year,
+				date_info.month
+			]
+
+		\"year\":
+			query[\"periodo\"] = \"anio\"
+			query[\"anio\"] = str(date_info.year)
+
+		\"all\":
+			pass
+
+	return query
+
+# ---------------------------------------------------------
+# RENDERIZADO DE FACTURAS
+# ---------------------------------------------------------
+
+func _render_invoices(invoices: Array) -> void:
+	_clear_invoices()
+
+	for invoice: Variant in invoices:
+		if not invoice is Dictionary:
+			continue
+
+		var invoice_scene = INVOICE_SCENE.instantiate()
+		InvoicesContainer.add_child(invoice_scene)
+
+		var invoice_id := int(invoice.get(\"id\", -1))
+
+		invoice_scene.sale_id = invoice_id
+		invoice_scene.TitleTxt.text = \"FACTURA #\" + str(invoice_id)
+
+		invoice_scene.ClientTxt.text = \"Cliente: \" + _get_client_name(invoice)
+
+		var date_value := str(
+			invoice.get(\"date\", invoice.get(\"fecha\", \"\"))
+		)
+
+		invoice_scene.DateTxt.text = _format_date(date_value)
+
+		var total := float(invoice.get(\"total\", 0.0))
+		invoice_scene.TotalTxt.text = \"$: \" + _format_money(total)
+
+		# Bind evita problemas de captura de variables
+		# dentro del bucle.
+		invoice_scene.ViewBtn.pressed.connect(
+			show_invoice_detail.bind(invoice_scene)
+		)
+
+
+func _clear_invoices() -> void:
+	for child in InvoicesContainer.get_children():
+		child.queue_free()
+
+
+# ---------------------------------------------------------
+# USUARIOS / CLIENTES
+# ---------------------------------------------------------
+
+func _load_user_names() -> void:
+	_users_by_id.clear()
+
+	var response: Dictionary = await BackendClient.get_usuarios()
+
+	if not response.get(\"ok\", false):
+		return
+
+	var users: Variant = response.get(\"data\", [])
+
+	if users is Dictionary:
+		users = users.get(\"results\", [])
+
+	if not users is Array:
+		return
+
+	for user: Variant in users:
+		if not user is Dictionary:
+			continue
+
+		var user_id := str(user.get(\"id\", \"\"))
+
+		if user_id.is_empty():
+			continue
+
+		var first_name := str(user.get(\"first_name\", \"\"))
+		var last_name := str(user.get(\"last_name\", \"\"))
+
+		var full_name := (first_name + \" \" + last_name).strip_edges()
+
+		if full_name.is_empty():
+			full_name = str(user.get(\"nombre\", \"\"))
+
+		if full_name.is_empty():
+			full_name = str(user.get(\"name\", \"\"))
+
+		if full_name.is_empty():
+			full_name = str(user.get(\"username\", \"\"))
+
+		if full_name.is_empty():
+			full_name = str(user.get(\"email\", \"\"))
+
+		if not full_name.is_empty():
+			_users_by_id[user_id] = full_name
+
+
+func _get_client_name(invoice: Dictionary) -> String:
+	# Primero buscamos un cliente incluido directamente
+	# en la respuesta de la venta.
+	var client_data: Variant = invoice.get(
+		\"cliente\",
+		invoice.get(\"client\", invoice.get(\"usuario\", invoice.get(\"user\", {})))
+	)
+
+	if client_data is Dictionary:
+		var name := str(client_data.get(\"nombre\", \"\"))
+
+		if name.is_empty():
+			name = str(client_data.get(\"name\", \"\"))
+
+		if name.is_empty():
+			name = str(client_data.get(\"username\", \"\"))
+
+		if not name.is_empty():
+			return name
+
+	elif client_data is String and not client_data.is_empty():
+		return client_data
+
+	# Si la venta solamente contiene userId,
+	# intentamos encontrar el nombre en el mapa de usuarios.
+	var user_id := str(invoice.get(\"userId\", invoice.get(\"user_id\", \"\")))
+
+	if _users_by_id.has(user_id):
+		return str(_users_by_id[user_id])
+
+	if not user_id.is_empty():
+		return \"Usuario #\" + user_id
+
+	return \"No especificado\"
+
+
+# ---------------------------------------------------------
+# FORMATO DE FECHA Y DINERO
+# ---------------------------------------------------------
+
+func _format_date(date_string: String) -> String:
+	if date_string.is_empty():
+		return \"Fecha no disponible\"
+
+	var date_info := Time.get_datetime_dict_from_datetime_string(
+		date_string,
+		false
+	)
+
+	if date_info.is_empty():
+		return date_string
+
+	return \"%02d/%02d/%04d %02d:%02d\" % [
+		date_info.day,
+		date_info.month,
+		date_info.year,
+		date_info.hour,
+		date_info.minute
+	]
+
+
+func _format_money(value: float) -> String:
+	return \"%.2f\" % value
+
+
+# ---------------------------------------------------------
+# DETALLE DE FACTURA
+# ---------------------------------------------------------
+
+func show_invoice_detail(invoice_scene: ControlCSS) -> void:
+	var invoice_id := int(invoice_scene.sale_id)
+	var response: Dictionary = await BackendClient.get_venta(invoice_id)
+	if not response.get(\"ok\", false):
+		_show_dialog(\"No se pudo cargar la factura.\\n\" + str(response.get(\"error\", \"Error desconocido\")))
+		return
+	var invoice: Variant = response.get(\"data\", {})
+	if not invoice is Dictionary:
+		_show_dialog(\"La respuesta de la factura no tiene el formato esperado.\")
+		return
+
+	var details := \"FACTURA #\" + str(invoice_id) + \"\\n\\n\"
+	var date_string := str(invoice.get(\"date\", invoice.get(\"fecha\", \"\")))
+	details += \"Fecha: \" + _format_date(date_string) + \"\\n\"
+	var total := float(invoice.get(\"total\", 0.0))
+	details += \"Total: $ \" + _format_money(total) + \"\\n\\n\"
+	details += \"PAGO REALIZADO\\n\"
+	details += _payment_details_text(invoice) + \"\\n\"
+	details += \"PRODUCTOS\\n\"
+
+	var items: Variant = invoice.get(\"items\", [])
+	if items is Array and not items.is_empty():
+		for item: Variant in items:
+			if not item is Dictionary:
+				continue
+			var product_name := str(item.get(\"nombre\", item.get(\"productName\", item.get(\"name\", \"Producto\"))))
+			var quantity := int(item.get(\"quantity\", item.get(\"cantidad\", 1)))
+			var subtotal := float(item.get(\"subtotal\", item.get(\"total\", 0.0)))
+			details += \"%s x%d\" % [product_name, quantity]
+			if subtotal > 0.0:
+				details += \" - $ \" + _format_money(subtotal)
+			details += \"\\n\"
+	else:
+		details += \"No hay productos detallados en la respuesta.\\n\"
+	_show_dialog(details)
+
+func _payment_details_text(invoice: Dictionary) -> String:
+	var payment: Variant = invoice.get(\"pago\", {})
+	var payment_rows: Variant = invoice.get(\"pagos\", [])
+	var lines := \"\"
+	var labels := {
+		\"efectivo\": \"Efectivo\",
+		\"tarjeta\": \"Tarjeta\",
+		\"transferencia\": \"Transferencia\",
+		\"voucher\": \"Voucher\"
+	}
+	var total_paid := 0.0
+
+	# Preferimos el arreglo de pagos del backend, porque conserva los medios efectivamente registrados.
+	if payment_rows is Array and not payment_rows.is_empty():
+		for row: Variant in payment_rows:
+			if not row is Dictionary:
+				continue
+			var method := str(row.get(\"medio\", \"otro\")).to_lower()
+			var amount := float(row.get(\"monto\", 0.0))
+			if amount <= 0.0:
+				continue
+			lines += \"%s: $ %s\\n\" % [str(labels.get(method, method.capitalize())), _format_money(amount)]
+			total_paid += amount
+	elif payment is Dictionary:
+		for method in [\"efectivo\", \"tarjeta\", \"transferencia\", \"voucher\"]:
+			var amount := float(payment.get(method, 0.0))
+			if amount <= 0.0:
+				continue
+			lines += \"%s: $ %s\\n\" % [str(labels[method]), _format_money(amount)]
+			total_paid += amount
+
+	if lines.is_empty():
+		return \"No hay desglose de medios de pago disponible para esta factura.\\n\"
+	lines += \"Total abonado: $ %s\\n\" % _format_money(total_paid)
+	return lines
+
+
+func _show_dialog(message: String) -> void:
+	var dialog := AcceptDialog.new()
+	dialog.title = \"Detalle de factura\"
+	dialog.dialog_text = message
+	dialog.ok_button_text = \"Cerrar\"
+
+	add_child(dialog)
+	dialog.popup_centered()
+
+
+# ---------------------------------------------------------
+# ERRORES
+# ---------------------------------------------------------
+
+func _show_error(response: Dictionary) -> void:
+	Page.visible = false
+	LoadingCircle.visible = false
+	ErrorTxt.visible = true
+
+	var status := int(response.get(\"status\", 0))
+
+	if status == 0 or status == -1:
+		ErrorTxt.text = \"%s: %d\" % [\"Sin respuesta\", 503]
+		return
+
+	var data: Variant = response.get(\"data\", {})
+	var error_message := \"\"
+
+	if data is Dictionary:
+		error_message = str(data.get(\"error\", \"\"))
+
+		if error_message.is_empty():
+			error_message = str(data.get(\"detail\", \"\"))
+
+		if error_message.is_empty():
+			error_message = str(data.get(\"message\", \"\"))
+
+	if error_message.is_empty():
+		error_message = str(response.get(\"error\", \"Error desconocido\"))
+
+	ErrorTxt.text = \"%s: %d\" % [error_message, status]
+"
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_vi7yt"]
+bg_color = Color(1, 0.99215686, 0.972549, 1)
+
+[sub_resource type="SystemFont" id="SystemFont_w18r8"]
+font_names = PackedStringArray("Sans-Serif")
+subpixel_positioning = 0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wlkva"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_mwta8"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.7292472, 0.21761918, 0.37449932, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_rwsxg"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dfdu6"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.14509805, 0.14509805, 0.14509805, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ebr0y"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(1, 1, 1, 0)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_enx57"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tyxlc"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.7292472, 0.21761918, 0.37449932, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_md3kb"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_n67dm"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.14509805, 0.14509805, 0.14509805, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_3f3uv"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(1, 1, 1, 0)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wefmr"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_g6q3y"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.7292472, 0.21761918, 0.37449932, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hmhta"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_502wg"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.14509805, 0.14509805, 0.14509805, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_reloc"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(1, 1, 1, 0)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ty86h"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_8h1m0"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.7292472, 0.21761918, 0.37449932, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ikgbk"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_apoqb"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.14509805, 0.14509805, 0.14509805, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_kaule"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(1, 1, 1, 0)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_obbkh"]
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 2
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.8980392, 0.88235295, 0.84705883, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 13
+corner_radius_bottom_right = 13
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bh21r"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_2tc47"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.95, 0.95, 0.95, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_k52v3"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="GDScript" id="GDScript_wlkva"]
+script/source = "@tool
+extends LineEditCSS
+
+func _on_text_changed(new_text: String) -> void:
+	var regex := RegEx.new()
+	regex.compile(\"[^0-9]\")
+
+	var filtered_text := regex.sub(new_text, \"\", true)
+
+	if text != filtered_text:
+		text = filtered_text
+		caret_column = text.length()
+"
+
+[sub_resource type="Animation" id="Animation_g24cc"]
+length = 0.001
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:visible")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [false]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath(".:modulate")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Color(1, 1, 1, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_mwta8"]
+resource_name = "quit"
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:visible")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [true, false]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath(".:modulate")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Color(1, 1, 1, 1), Color(1, 1, 1, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_wlkva"]
+resource_name = "show"
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:visible")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [true]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath(".:modulate")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Color(1, 1, 1, 0), Color(1, 1, 1, 1)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_mwta8"]
+_data = {
+&"RESET": SubResource("Animation_g24cc"),
+&"quit": SubResource("Animation_mwta8"),
+&"show": SubResource("Animation_wlkva")
+}
+
+[sub_resource type="Animation" id="Animation_5vvyt"]
+length = 0.001
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:rotation")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [0.0]
+}
+
+[sub_resource type="Animation" id="Animation_c6i3y"]
+resource_name = "rotate"
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:rotation")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.0, 6.2831855]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_vi7yt"]
+_data = {
+&"RESET": SubResource("Animation_5vvyt"),
+&"rotate": SubResource("Animation_c6i3y")
+}
+
+[sub_resource type="SystemFont" id="SystemFont_enx57"]
+font_names = PackedStringArray("Sans-Serif")
+subpixel_positioning = 0
+
+[node name="InvoicesPage" type="Control" unique_id=824164628]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 1152.0
+offset_bottom = 648.0
+script = SubResource("GDScript_1eold")
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="Bg" type="Panel" parent="." unique_id=214121762]
+layout_mode = 0
+offset_right = 1152.0
+offset_bottom = 648.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_vi7yt")
+script = ExtResource("2_ui1t7")
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="Page" type="Control" parent="." unique_id=938294425]
+unique_name_in_owner = true
+anchors_preset = 0
+offset_right = 1152.0
+offset_bottom = 648.0
+script = ExtResource("1_rm5vh")
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="DayBtn" type="Button" parent="Page" unique_id=524579198]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 172.90881
+offset_top = 228.18
+offset_right = 372.9088
+offset_bottom = 303.18
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_fonts/font = SubResource("SystemFont_w18r8")
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_wlkva")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_mwta8")
+theme_override_styles/hover = SubResource("StyleBoxFlat_rwsxg")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_dfdu6")
+theme_override_styles/focus = SubResource("StyleBoxFlat_ebr0y")
+text = "Dia"
+script = ExtResource("3_vi7yt")
+screen_anchor = 4
+css_position = Vector2(-26.31, -9)
+position_unit = 1
+css_size = Vector2(200, 75)
+font_size_css = 26
+background_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+hover_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+pressed_color_css = Color(0.7292472, 0.21761918, 0.37449932, 1)
+metadata/_custom_type_script = "uid://bcan6eune6gw3"
+
+[node name="MonthBtn" type="Button" parent="Page" unique_id=191834334]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 385.6832
+offset_top = 228.18
+offset_right = 585.6832
+offset_bottom = 303.18
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_fonts/font = SubResource("SystemFont_w18r8")
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_enx57")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_tyxlc")
+theme_override_styles/hover = SubResource("StyleBoxFlat_md3kb")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_n67dm")
+theme_override_styles/focus = SubResource("StyleBoxFlat_3f3uv")
+text = "Mes"
+script = ExtResource("3_vi7yt")
+screen_anchor = 4
+css_position = Vector2(-7.84, -9)
+position_unit = 1
+css_size = Vector2(200, 75)
+font_size_css = 26
+background_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+hover_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+pressed_color_css = Color(0.7292472, 0.21761918, 0.37449932, 1)
+metadata/_custom_type_script = "uid://bcan6eune6gw3"
+
+[node name="YearBtn" type="Button" parent="Page" unique_id=474699710]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 597.0752
+offset_top = 228.18
+offset_right = 797.0752
+offset_bottom = 303.18
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_fonts/font = SubResource("SystemFont_w18r8")
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_wefmr")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_g6q3y")
+theme_override_styles/hover = SubResource("StyleBoxFlat_hmhta")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_502wg")
+theme_override_styles/focus = SubResource("StyleBoxFlat_reloc")
+text = "Año"
+script = ExtResource("3_vi7yt")
+screen_anchor = 4
+css_position = Vector2(10.51, -9)
+position_unit = 1
+css_size = Vector2(200, 75)
+font_size_css = 26
+background_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+hover_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+pressed_color_css = Color(0.7292472, 0.21761918, 0.37449932, 1)
+metadata/_custom_type_script = "uid://bcan6eune6gw3"
+
+[node name="AllBtn" type="Button" parent="Page" unique_id=1620446087]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 809.1584
+offset_top = 228.18
+offset_right = 1009.1584
+offset_bottom = 303.18
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_fonts/font = SubResource("SystemFont_w18r8")
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_ty86h")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_8h1m0")
+theme_override_styles/hover = SubResource("StyleBoxFlat_ikgbk")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_apoqb")
+theme_override_styles/focus = SubResource("StyleBoxFlat_kaule")
+text = "Todos"
+script = ExtResource("3_vi7yt")
+screen_anchor = 4
+css_position = Vector2(28.92, -9)
+position_unit = 1
+css_size = Vector2(200, 75)
+font_size_css = 26
+background_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+hover_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+pressed_color_css = Color(0.7292472, 0.21761918, 0.37449932, 1)
+metadata/_custom_type_script = "uid://bcan6eune6gw3"
+
+[node name="Search" type="Panel" parent="Page" unique_id=2128214355]
+layout_mode = 0
+offset_left = 230.40002
+offset_top = 130.47481
+offset_right = 921.6
+offset_bottom = 205.47481
+theme_override_styles/panel = SubResource("StyleBoxFlat_obbkh")
+script = ExtResource("2_ui1t7")
+screen_anchor = 1
+css_position = Vector2(0, 20.135)
+position_unit = 1
+css_size = Vector2(60, 75)
+width_unit = 1
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="SearchTxt" type="LineEdit" parent="Page/Search" unique_id=1307043250]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 30.0
+offset_top = 13.0
+offset_right = 582.95996
+offset_bottom = 63.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_placeholder_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_colors/selection_color = Color(0.25, 0.5, 1, 0.5)
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_bh21r")
+theme_override_styles/read_only = SubResource("StyleBoxFlat_2tc47")
+theme_override_styles/focus = SubResource("StyleBoxFlat_k52v3")
+placeholder_text = "Buscar factura..."
+script = SubResource("GDScript_wlkva")
+css_position = Vector2(30, 13)
+css_size = Vector2(80, 50)
+css_width_unit = 1
+css_text_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+css_font_size = 26
+css_border_color = Color(1, 1, 1, 1)
+css_focus_border_color = Color(1, 1, 1, 1)
+metadata/_custom_type_script = "uid://bm2fkq62p4pni"
+
+[node name="SearchBtn" type="TextureButton" parent="Page/Search" unique_id=7014598]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 596.19995
+offset_top = 12.5
+offset_right = 671.19995
+offset_bottom = 62.5
+texture_normal = ExtResource("17_3f3uv")
+texture_pressed = ExtResource("17_3f3uv")
+texture_hover = ExtResource("17_3f3uv")
+ignore_texture_size = true
+stretch_mode = 5
+script = ExtResource("18_wefmr")
+screen_anchor = 5
+css_position = Vector2(20, 0)
+css_size = Vector2(75, 50)
+metadata/_custom_type_script = "uid://cq0hteqdr1fh4"
+
+[node name="ScrollContainerCSS" type="ScrollContainer" parent="Page" unique_id=1833842112]
+layout_mode = 0
+offset_top = 324.0
+offset_right = 1152.0
+offset_bottom = 648.0
+script = ExtResource("3_1eold")
+screen_anchor = 7
+css_size = Vector2(100, 50)
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://oxlajmcpj6ga"
+
+[node name="InvoicesContainer" type="VBoxContainer" parent="Page/ScrollContainerCSS" unique_id=1126430019]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(1152, 0)
+layout_mode = 2
+script = ExtResource("4_uatac")
+css_min_size = Vector2(100, 0)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://si7cjn4f0vpu"
+
+[node name="InvoiceDetails" type="Panel" parent="Page" unique_id=1133754990]
+unique_name_in_owner = true
+visible = false
+modulate = Color(1, 1, 1, 0)
+layout_mode = 0
+offset_right = 1152.0
+offset_bottom = 648.0
+script = ExtResource("2_ui1t7")
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="Bg" type="Panel" parent="Page/InvoiceDetails" unique_id=1639410968]
+layout_mode = 0
+offset_left = 226.0
+offset_top = 124.0
+offset_right = 926.0
+offset_bottom = 524.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_vi7yt")
+script = ExtResource("2_ui1t7")
+screen_anchor = 4
+css_size = Vector2(700, 400)
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="QuitBtn" type="TextureButton" parent="Page/InvoiceDetails/Bg" unique_id=981943554]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 300.0
+offset_right = 400.0
+offset_bottom = 75.0
+rotation = -0.80082965
+pivot_offset_ratio = Vector2(0.5, 0.5)
+texture_normal = ExtResource("8_wlkva")
+texture_pressed = ExtResource("8_wlkva")
+texture_hover = ExtResource("8_wlkva")
+ignore_texture_size = true
+stretch_mode = 5
+script = ExtResource("18_wefmr")
+screen_anchor = 1
+position_unit = 1
+css_size = Vector2(100, 75)
+metadata/_custom_type_script = "uid://cq0hteqdr1fh4"
+
+[node name="InvoiceDetailContainer" type="ScrollContainer" parent="Page/InvoiceDetails/Bg" unique_id=1081267772]
+layout_mode = 0
+offset_top = 80.0
+offset_right = 700.0
+offset_bottom = 400.0
+script = ExtResource("3_1eold")
+screen_anchor = 7
+css_size = Vector2(100, 80)
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://oxlajmcpj6ga"
+
+[node name="InvoiceDetailContainer" type="VBoxContainer" parent="Page/InvoiceDetails/Bg/InvoiceDetailContainer" unique_id=125513441]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("4_uatac")
+width_unit = 1
+metadata/_custom_type_script = "uid://si7cjn4f0vpu"
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Page/InvoiceDetails" unique_id=1392011646]
+libraries/ = SubResource("AnimationLibrary_mwta8")
+
+[node name="LoadingCircle" type="TextureRect" parent="." unique_id=414549934]
+unique_name_in_owner = true
+visible = false
+modulate = Color(0.47682333, 0.44514596, 0.3740858, 1)
+layout_mode = 0
+offset_left = 526.0
+offset_top = 274.0
+offset_right = 626.0
+offset_bottom = 374.0
+pivot_offset_ratio = Vector2(0.5, 0.5)
+texture = ExtResource("5_1eold")
+expand_mode = 1
+stretch_mode = 5
+script = ExtResource("6_uatac")
+screen_anchor = 4
+object_fit = 5
+metadata/_custom_type_script = "uid://e0687jlh8o6u"
+
+[node name="LoadingCircleAnim" type="AnimationPlayer" parent="LoadingCircle" unique_id=1023016534]
+unique_name_in_owner = true
+libraries/ = SubResource("AnimationLibrary_vi7yt")
+
+[node name="ErrorTxt" type="Label" parent="." unique_id=431508554]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_top = 306.5
+offset_right = 1152.0
+offset_bottom = 341.5
+theme_override_colors/font_color = Color(1, 0.20392157, 0.2901961, 1)
+theme_override_fonts/font = SubResource("SystemFont_enx57")
+theme_override_font_sizes/font_size = 30
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("8_n67dm")
+screen_anchor = 4
+position_unit = 1
+width_unit = 1
+font_size_css = 30
+text_align_css = 1
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[connection signal="text_changed" from="Page/Search/SearchTxt" to="Page/Search/SearchTxt" method="_on_text_changed"]
+[connection signal="pressed" from="Page/InvoiceDetails/Bg/QuitBtn" to="." method="_on_quit_btn_pressed"]

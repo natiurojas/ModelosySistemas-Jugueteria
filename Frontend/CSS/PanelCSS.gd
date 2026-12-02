@@ -540,3 +540,7 @@ func _apply_css() -> void:
 	applying_layout = false
 
 	layout_applied.emit()
+
+
+func _on_search_txt_text_changed(new_text: String) -> void:
+	pass # Replace with function body.

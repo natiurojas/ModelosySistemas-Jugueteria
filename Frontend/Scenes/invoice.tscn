@@ -1,0 +1,157 @@
+[gd_scene format=3 uid="uid://dkkyx7la6quf3"]
+
+[ext_resource type="Script" uid="uid://cq71cporo46lc" path="res://CSS/PanelCSS.gd" id="2_ow74s"]
+[ext_resource type="Script" uid="uid://j0wxshqcovmo" path="res://CSS/LabelCSS.gd" id="3_vb8lx"]
+[ext_resource type="Texture2D" uid="uid://cpacl6d3n0exa" path="res://Assets/ic_visibility.png" id="4_s7md6"]
+[ext_resource type="Script" uid="uid://cq0hteqdr1fh4" path="res://CSS/TextureButtonCSS.gd" id="5_64v1s"]
+
+[sub_resource type="GDScript" id="GDScript_lv17j"]
+script/source = "@tool
+extends ControlCSS
+
+@onready var TitleTxt: LabelCSS = %TitleTxt
+@onready var ClientTxt: LabelCSS = %ClientTxt
+@onready var DateTxt: LabelCSS = %DateTxt
+@onready var TotalTxt: LabelCSS = %TotalTxt
+@onready var ViewBtn: TextureButtonCSS = %ViewBtn
+var sale_id: int = 0
+"
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_mm11v"]
+bg_color = Color(1, 0.99215686, 0.972549, 1)
+
+[node name="ControlCSS" type="Control" unique_id=1445879045]
+custom_minimum_size = Vector2(1152, 200)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 1152.0
+offset_bottom = 200.0
+script = SubResource("GDScript_lv17j")
+width_unit = 1
+css_min_size = Vector2(100, 200)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="Bg" type="Panel" parent="." unique_id=552497133]
+layout_mode = 0
+offset_right = 1152.0
+offset_bottom = 200.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_mm11v")
+script = ExtResource("2_ow74s")
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="TitleTxt" type="Label" parent="." unique_id=1228663176]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 57.6
+offset_top = 24.0
+offset_right = 332.6
+offset_bottom = 74.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 36
+text = "FACTURA #0001"
+vertical_alignment = 1
+script = ExtResource("3_vb8lx")
+css_position = Vector2(5, 12)
+position_unit = 1
+font_size_css = 36
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="ClientTxt" type="Label" parent="." unique_id=920945700]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_left = 57.6
+offset_top = 90.0
+offset_right = 312.6
+offset_bottom = 124.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_font_sizes/font_size = 24
+text = "Cliente: Juan Martinez"
+vertical_alignment = 1
+script = ExtResource("3_vb8lx")
+css_position = Vector2(5, 45)
+position_unit = 1
+font_size_css = 24
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="DateTxt" type="Label" parent="." unique_id=2012622556]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 57.6
+offset_top = 130.0
+offset_right = 240.6
+offset_bottom = 164.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_font_sizes/font_size = 24
+text = "26/1/2008 15:30"
+vertical_alignment = 1
+script = ExtResource("3_vb8lx")
+css_position = Vector2(5, 65)
+position_unit = 1
+font_size_css = 24
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="LabelCSS5" type="Label" parent="." unique_id=350654006]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 879.2
+offset_top = 70.0
+offset_right = 979.2
+offset_bottom = 104.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_font_sizes/font_size = 24
+text = "Total:"
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("3_vb8lx")
+screen_anchor = 2
+css_position = Vector2(15, 35)
+position_unit = 1
+font_size_css = 24
+text_align_css = 1
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="TotalTxt" type="Label" parent="." unique_id=1468102594]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 798.32
+offset_top = 110.0
+offset_right = 1048.3201
+offset_bottom = 160.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 36
+text = "$ 123123"
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("3_vb8lx")
+screen_anchor = 2
+css_position = Vector2(9, 55)
+position_unit = 1
+css_size = Vector2(250, 30)
+font_size_css = 36
+text_align_css = 1
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="ViewBtn" type="TextureButton" parent="." unique_id=901746080]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 1025.335
+offset_top = 63.455
+offset_right = 1125.335
+offset_bottom = 163.455
+texture_normal = ExtResource("4_s7md6")
+texture_pressed = ExtResource("4_s7md6")
+texture_hover = ExtResource("4_s7md6")
+texture_disabled = ExtResource("4_s7md6")
+stretch_mode = 5
+script = ExtResource("5_64v1s")
+screen_anchor = 2
+css_position = Vector2(26.665, 63.455)
+metadata/_custom_type_script = "uid://cq0hteqdr1fh4"

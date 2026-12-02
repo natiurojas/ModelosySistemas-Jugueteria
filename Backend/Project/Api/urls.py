@@ -41,3 +41,24 @@ urlpatterns += [
     path("api/gerente/configuracion/", GerenteConfiguracionView.as_view(), name="gerente_configuracion"),
     path("api/gerente/reportes/", GerenteReportesView.as_view(), name="gerente_reportes"),
 ]
+
+
+# Endpoints del punto de venta para cajeros y app móvil lectora.
+from .views import CajeroCajas, CajeroAbrirCaja, CajeroCerrarCaja, CajeroScannerEnviar, CajeroScannerSiguiente
+urlpatterns += [
+    path("api/cajero/cajas/", CajeroCajas, name="cajero_cajas"),
+    path("api/cajero/cajas/<int:caja_id>/abrir/", CajeroAbrirCaja, name="cajero_abrir_caja"),
+    path("api/cajero/cajas/<int:caja_id>/cerrar/", CajeroCerrarCaja, name="cajero_cerrar_caja"),
+    path("api/cajero/cajas/<int:caja_id>/escaner/siguiente/", CajeroScannerSiguiente, name="cajero_scanner_siguiente"),
+    path("api/cajero/escaner/<str:scanner_token>/", CajeroScannerEnviar, name="cajero_scanner_enviar"),
+]
+
+from .pos_extra import crear_voucher, validar_voucher, crear_achique, cerrar_caja_con_arqueo, informes_cierre_caja, emitir_nota_credito
+urlpatterns += [
+    path("api/cajero/vouchers/crear/", crear_voucher, name="cajero_crear_voucher"),
+    path("api/cajero/vouchers/validar/", validar_voucher, name="cajero_validar_voucher"),
+    path("api/cajero/cajas/<int:caja_id>/achiques/", crear_achique, name="cajero_crear_achique"),
+    path("api/cajero/cajas/<int:caja_id>/cerrar-arqueo/", cerrar_caja_con_arqueo, name="cajero_cerrar_arqueo"),
+    path("api/cajero/cajas/<int:caja_id>/informes-cierre/", informes_cierre_caja, name="cajero_informes_cierre"),
+    path("api/cajero/cajas/<int:caja_id>/ventas/<int:factura_id>/nota-credito/", emitir_nota_credito, name="cajero_nota_credito"),
+]

@@ -11,6 +11,22 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
 from pathlib import Path
+import os
+from dotenv import load_dotenv
+
+# Carga Backend/.env (no se sube al repositorio).
+BASE_DIR = Path(__file__).resolve().parent.parent
+BACKEND_DIR = BASE_DIR.parent
+load_dotenv(BACKEND_DIR / ".env")
+
+def env_bool(name: str, default: bool = False) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+def env_list(name: str, default: str = "") -> list[str]:
+    return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -76,9 +92,7 @@ WSGI_APPLICATION = 'Project.wsgi.application'
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
 
-# MySQL: importar previamente el dump c2850524_factura modelos y sistemas.sql.
-# Variables opcionales: DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT.
-import os
+# MySQL: configurar credenciales en Backend/.env.
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
@@ -148,7 +162,7 @@ import os
 
 MEDIA_URL = '/Media/'
 
-MEDIA_ROOT= os.path.join(BASE_DIR,'Media')
+MEDIA_ROOT = BASE_DIR / "Media" 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.TokenAuthentication",

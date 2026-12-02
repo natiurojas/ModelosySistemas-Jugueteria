@@ -3,11 +3,300 @@
 [ext_resource type="Script" uid="uid://dtowbocmj476p" path="res://CSS/ControlCSS.gd" id="1_mm8dk"]
 [ext_resource type="Script" uid="uid://cq71cporo46lc" path="res://CSS/PanelCSS.gd" id="2_apm07"]
 [ext_resource type="Script" uid="uid://j0wxshqcovmo" path="res://CSS/LabelCSS.gd" id="3_on662"]
+[ext_resource type="Script" uid="uid://bcan6eune6gw3" path="res://CSS/ButtonCSS.gd" id="4_itpm5"]
+[ext_resource type="Script" uid="uid://bm2fkq62p4pni" path="res://CSS/LineEditCSS.gd" id="5_apm07"]
+[ext_resource type="Script" uid="uid://oxlajmcpj6ga" path="res://CSS/ScrollContainerCSS.gd" id="5_wg6yr"]
 [ext_resource type="Script" uid="uid://e0687jlh8o6u" path="res://CSS/TextureRectCSS.gd" id="5_xthk4"]
+[ext_resource type="Texture2D" uid="uid://f2qbmlmydqyo" path="res://Assets/ic_search.png" id="6_dclf1"]
+[ext_resource type="Script" uid="uid://cq0hteqdr1fh4" path="res://CSS/TextureButtonCSS.gd" id="6_on662"]
+[ext_resource type="Script" uid="uid://si7cjn4f0vpu" path="res://CSS/VBoxContainerCSS.gd" id="6_wg6yr"]
+[ext_resource type="PackedScene" uid="uid://da5gm33sdi6bo" path="res://Scenes/header.tscn" id="7_mm8dk"]
 [ext_resource type="Texture2D" uid="uid://cvd6cimbhhtu8" path="res://Assets/loading_circle.png" id="9_ah4y2"]
+
+[sub_resource type="GDScript" id="GDScript_7pjvq"]
+script/source = "@tool
+extends ControlCSS
+
+@onready var Page: ControlCSS = %Page
+@onready var ProductosContainer: VBoxContainerCSS = %ProductosContainer
+@onready var LoadingCircle: TextureRectCSS = %LoadingCircle
+@onready var LoadingCircleAnim: AnimationPlayer = %LoadingCircleAnim
+@onready var ErrorTxt: LabelCSS = %ErrorTxt
+@onready var SearchTxt: LineEditCSS = %SearchTxt
+@onready var SearchBtn: TextureButtonCSS = %SearchBtn
+
+const PRODUCTS_SCENE = preload(\"uid://btymdvwmotuwn\")
+
+# Identificador para evitar que una búsqueda anterior sobrescriba
+# los resultados de una búsqueda más reciente.
+var _search_request_id: int = 0
+
+
+func _ready() -> void:
+	super._ready()
+
+
+	if Engine.is_editor_hint():
+		return
+
+
+	SearchBtn.pressed.connect(_on_search_pressed)
+	SearchTxt.text_submitted.connect(_on_search_submitted)
+
+	Page.visible = false
+	LoadingCircle.visible = true
+	LoadingCircleAnim.play(\"rotate\")
+	ErrorTxt.visible = false
+
+
+	# Carga inicial: mostrar todos los productos.
+	await _load_products()
+
+
+func _on_search_pressed() -> void:
+	await _load_products(SearchTxt.text.strip_edges())
+
+
+func _on_search_submitted(_text: String) -> void:
+	await _load_products(SearchTxt.text.strip_edges())
+
+
+func _load_products(search: String = \"\") -> void:
+	_search_request_id += 1
+	var current_request_id := _search_request_id
+
+
+	LoadingCircle.visible = true
+	LoadingCircleAnim.play(\"rotate\")
+	ErrorTxt.visible = false
+	SearchBtn.disabled = true
+
+
+	# BackendClient es un Autoload global.
+	# get_productos(search) envía el parámetro `search` a Django.
+	var response: Dictionary = await BackendClient.get_productos(search)
+
+
+	# Si se inició otra búsqueda mientras esta esperaba, descartamos
+	# la respuesta vieja para que no reemplace los resultados actuales.
+	if current_request_id != _search_request_id:
+		return
+
+
+	SearchBtn.disabled = false
+	LoadingCircle.visible = false
+
+
+	if not response.get(\"ok\", false):
+		_show_error(response)
+		return
+
+
+	if not (response.get(\"data\") is Array):
+		_show_error({
+			\"ok\": false,
+			\"status\": response.get(\"status\", 500),
+			\"data\": {\"detail\": \"La respuesta de productos no tiene el formato esperado.\"}
+		})
+		return
+
+
+	_clear_products()
+
+
+	for producto: Dictionary in response.data:
+		var product_scene = PRODUCTS_SCENE.instantiate()
+		ProductosContainer.add_child(product_scene)
+
+		product_scene.product_id = int(producto.get(\"id\", -1))
+		product_scene.NombreTxt.text = str(producto.get(\"nombre\", producto.get(\"descripcion\", \"\")))
+		product_scene.CategoriaTxt.text = str(producto.get(\"categoria\", producto.get(\"familia\", \"\")))
+		product_scene.PrecioTxt.text = str(producto.get(\"precio\", producto.get(\"precio_final\", 0)))
+		product_scene.StockTxt.text = str(int(producto.get(\"stock\", 0)))
+		product_scene.EditBtn.pressed.connect(func():
+			var parent = get_parent()
+			parent.remove_child(self)
+			queue_free()
+			var add_product_scene = load(\"res://Scenes/NewProduct.tscn\").instantiate()
+			add_product_scene.set_product_id(product_scene.product_id)
+			parent.add_child(add_product_scene)
+		)
+
+	Page.visible = true
+
+
+func _clear_products() -> void:
+	for child in ProductosContainer.get_children():
+		child.queue_free()
+
+
+func _show_error(response: Dictionary) -> void:
+	Page.visible = false
+	LoadingCircle.visible = false
+	ErrorTxt.visible = true
+	if ErrorTxt.has_node(\"AnimationPlayer\"):
+		ErrorTxt.get_node(\"AnimationPlayer\").play(\"show\")
+
+	var status := int(response.get(\"status\", 0))
+	if status == 0:
+		ErrorTxt.text = \"%s: %d\" % [\"Sin respuesta\", 503]
+		return
+
+
+	var data: Variant = response.get(\"data\", {})
+	var error_message := \"\"
+
+	if data is Dictionary:
+		error_message = str(data.get(\"error\", \"\"))
+		if error_message.is_empty():
+			error_message = str(data.get(\"detail\", \"\"))
+		if error_message.is_empty():
+			error_message = str(data.get(\"message\", \"\"))
+
+	if error_message.is_empty():
+		error_message = str(response.get(\"error\", \"Error desconocido\"))
+
+	ErrorTxt.text = \"%s: %d\" % [error_message, status]
+
+
+func _on_add_product_btn_pressed() -> void:
+	var parent = get_parent()
+	parent.remove_child(self)
+	queue_free()
+	var add_product_scene = load(\"res://Scenes/NewProduct.tscn\").instantiate()
+	parent.add_child(add_product_scene)
+"
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_vasrq"]
 bg_color = Color(1, 0.99215686, 0.972549, 1)
+
+[sub_resource type="SystemFont" id="SystemFont_e778l"]
+font_names = PackedStringArray("Sans-Serif")
+subpixel_positioning = 0
+
+[sub_resource type="SystemFont" id="SystemFont_mm8dk"]
+font_names = PackedStringArray("Sans-Serif")
+subpixel_positioning = 0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dclf1"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_xthk4"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.7292472, 0.21761918, 0.37449932, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_03exp"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_d806d"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.14509805, 0.14509805, 0.14509805, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ah4y2"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(1, 1, 1, 0)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_7pjvq"]
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 2
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.8980392, 0.88235295, 0.84705883, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 13
+corner_radius_bottom_right = 13
+corner_radius_bottom_left = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_h1nkq"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_qct7t"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.95, 0.95, 0.95, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_0owcb"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
 
 [sub_resource type="Animation" id="Animation_5vvyt"]
 length = 0.001
@@ -48,12 +337,16 @@ _data = {
 
 [sub_resource type="SystemFont" id="SystemFont_257lx"]
 font_names = PackedStringArray("Sans-Serif")
+subpixel_positioning = 0
 
-[node name="HomePage" type="Control" unique_id=1110389247]
+[node name="ProductsPage" type="Control" unique_id=2005764532]
 layout_mode = 3
 anchors_preset = 0
 offset_right = 1152.0
 offset_bottom = 648.0
+script = SubResource("GDScript_7pjvq")
+width_unit = 1
+height_unit = 1
 metadata/_custom_type_script = "uid://dtowbocmj476p"
 
 [node name="Bg" type="Panel" parent="." unique_id=1585303242]
@@ -76,8 +369,149 @@ width_unit = 1
 height_unit = 1
 metadata/_custom_type_script = "uid://dtowbocmj476p"
 
+[node name="LabelCSS" type="Label" parent="Page" unique_id=252129074]
+layout_mode = 0
+offset_left = 299.7
+offset_top = 129.6
+offset_right = 506.7
+offset_bottom = 181.6
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = SubResource("SystemFont_e778l")
+theme_override_font_sizes/font_size = 46
+text = "Productos"
+vertical_alignment = 1
+script = ExtResource("3_on662")
+screen_anchor = 1
+css_position = Vector2(-15, 20)
+position_unit = 1
+font_size_css = 46
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="AddProductBtn" type="Button" parent="Page/LabelCSS" unique_id=1784727077]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 294.25
+offset_top = -11.5
+offset_right = 569.25
+offset_bottom = 63.5
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_fonts/font = SubResource("SystemFont_mm8dk")
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_dclf1")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_xthk4")
+theme_override_styles/hover = SubResource("StyleBoxFlat_03exp")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_d806d")
+theme_override_styles/focus = SubResource("StyleBoxFlat_ah4y2")
+text = "+ Añadir Producto"
+script = ExtResource("4_itpm5")
+screen_anchor = 5
+css_position = Vector2(-175, 0)
+position_unit = 1
+css_size = Vector2(275, 75)
+font_size_css = 26
+background_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+hover_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+pressed_color_css = Color(0.7292472, 0.21761918, 0.37449932, 1)
+metadata/_custom_type_script = "uid://bcan6eune6gw3"
+
+[node name="Search" type="Panel" parent="Page" unique_id=1718626197]
+layout_mode = 0
+offset_left = 230.40002
+offset_top = 213.84
+offset_right = 921.6
+offset_bottom = 288.84
+theme_override_styles/panel = SubResource("StyleBoxFlat_7pjvq")
+script = ExtResource("2_apm07")
+screen_anchor = 1
+css_position = Vector2(0, 33)
+position_unit = 1
+css_size = Vector2(60, 75)
+width_unit = 1
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="SearchTxt" type="LineEdit" parent="Page/Search" unique_id=1147076265]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 30.0
+offset_top = 13.0
+offset_right = 582.95996
+offset_bottom = 63.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_placeholder_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_colors/selection_color = Color(0.25, 0.5, 1, 0.5)
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_h1nkq")
+theme_override_styles/read_only = SubResource("StyleBoxFlat_qct7t")
+theme_override_styles/focus = SubResource("StyleBoxFlat_0owcb")
+placeholder_text = "Buscar Producto..."
+script = ExtResource("5_apm07")
+css_position = Vector2(30, 13)
+css_size = Vector2(80, 50)
+css_width_unit = 1
+css_text_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+css_font_size = 26
+css_border_color = Color(1, 1, 1, 1)
+css_focus_border_color = Color(1, 1, 1, 1)
+metadata/_custom_type_script = "uid://bm2fkq62p4pni"
+
+[node name="SearchBtn" type="TextureButton" parent="Page/Search" unique_id=1841430119]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 596.19995
+offset_top = 12.5
+offset_right = 671.19995
+offset_bottom = 62.5
+texture_normal = ExtResource("6_dclf1")
+texture_pressed = ExtResource("6_dclf1")
+texture_hover = ExtResource("6_dclf1")
+ignore_texture_size = true
+stretch_mode = 5
+script = ExtResource("6_on662")
+screen_anchor = 5
+css_position = Vector2(20, 0)
+css_size = Vector2(75, 50)
+metadata/_custom_type_script = "uid://cq0hteqdr1fh4"
+
+[node name="Header" parent="Page" unique_id=1762393043 instance=ExtResource("7_mm8dk")]
+layout_mode = 0
+offset_left = 126.0
+offset_top = 318.9
+offset_right = 1026.0
+offset_bottom = 393.9
+screen_anchor = 4
+css_position = Vector2(0, 5)
+position_unit = 1
+
+[node name="ScrollContainerCSS" type="ScrollContainer" parent="Page/Header" unique_id=893322138]
+layout_mode = 0
+offset_top = 75.0
+offset_right = 900.0
+offset_bottom = 300.0
+script = ExtResource("5_wg6yr")
+css_position = Vector2(0, 100)
+position_unit = 1
+css_size = Vector2(100, 225)
+width_unit = 1
+metadata/_custom_type_script = "uid://oxlajmcpj6ga"
+
+[node name="ProductosContainer" type="VBoxContainer" parent="Page/Header/ScrollContainerCSS" unique_id=888706552]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(900, 225)
+layout_mode = 2
+script = ExtResource("6_wg6yr")
+css_size = Vector2(900, 225)
+css_min_size = Vector2(900, 225)
+css_max_size = Vector2(900, -1)
+metadata/_custom_type_script = "uid://si7cjn4f0vpu"
+
 [node name="LoadingCircle" type="TextureRect" parent="." unique_id=263792108]
 unique_name_in_owner = true
+visible = false
 modulate = Color(0.47682333, 0.44514596, 0.3740858, 1)
 layout_mode = 0
 offset_left = 526.0
@@ -99,6 +533,7 @@ libraries/ = SubResource("AnimationLibrary_36nn4")
 
 [node name="ErrorTxt" type="Label" parent="." unique_id=1129676877]
 unique_name_in_owner = true
+visible = false
 layout_mode = 0
 offset_top = 306.5
 offset_right = 1152.0
@@ -115,3 +550,5 @@ width_unit = 1
 font_size_css = 30
 text_align_css = 1
 metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[connection signal="pressed" from="Page/LabelCSS/AddProductBtn" to="." method="_on_add_product_btn_pressed"]

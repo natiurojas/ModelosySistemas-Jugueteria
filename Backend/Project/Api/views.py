@@ -189,7 +189,7 @@ def ProductoPorCodigoBarras(request, codigo):
         row = cursor.fetchone()
     if not row:
         return Response({"detail": "Producto no encontrado"}, status=status.HTTP_404_NOT_FOUND)
-    return Response({"id": row[0], "nombre": row[1] or "Producto", "descripcion": row[1] or "", "precio": float(row[2] or 0), "stock": int(row[3] or 0), "codigo_barras": row[4], "categoria": row[5] or ""})
+    return Response({"id": row[0], "nombre": row[1] or "Producto", "descripcion": row[1] or "", "precio": float(row[2] or 0), "stock": int(row[3] or 0), "codigo_barra": row[4], "categoria": row[5] or ""})
 
 # API REST para Android: las tablas de productos, facturas y factura_detalle
 # pertenecen al dump SQL original, no a los modelos de ejemplo del carrito.
@@ -203,7 +203,7 @@ from rest_framework import status
 
 def _product_dict(row):
     return {"id": int(row[0]), "nombre": row[1] or "Producto", "descripcion": row[1] or "",
-            "precio": float(row[2] or 0), "stock": int(row[3] or 0), "codigo_barras": row[4],
+            "precio": float(row[2] or 0), "stock": int(row[3] or 0), "codigo_barra": row[4],
             "categoria": row[5] or ""}
 
 
@@ -259,16 +259,79 @@ def AndroidProductos(request):
     if not (request.user.is_staff or request.user.is_superuser or getattr(getattr(request.user, "perfil_sistema", None), "rol", "") in ["administrador", "gerente", "deposito"]):
         return Response({"detail":"No tenés permisos para administrar productos"}, status=403)
     data = request.data
+    print("\n========== REGISTRO PRODUCTO ==========")
+    print("DATA COMPLETA:", data)
+    print("codigo_barra:", data.get("codigo_barra"))
+    print("codigo_barras:", data.get("codigo_barras"))
+    print("=======================================\n")
+
     nombre = str(data.get("descripcion", data.get("nombre", ""))).strip()
-    try: precio = float(data.get("precio_final", data.get("precio", 0)))
-    except (TypeError, ValueError): return Response({"detail":"Precio inválido"}, status=400)
-    try: stock = int(data.get("stock", 0))
-    except (TypeError, ValueError): return Response({"detail":"Stock inválido"}, status=400)
-    if not nombre or precio < 0 or stock < 0: return Response({"detail":"Nombre, precio y stock válidos son obligatorios"}, status=400)
+
+    codigo_barra = str(
+        data.get("codigo_barra") or ""
+    ).strip()
+
+    if not codigo_barra:
+        return Response(
+            {"detail": "El código de barras es obligatorio."},
+            status=400
+        )
+
+    if len(codigo_barra) > 50:
+        return Response(
+            {"detail": "El código de barras no puede superar los 50 caracteres."},
+            status=400
+        )
+
+    try:
+        precio = float(data.get("precio_final", data.get("precio", 0)))
+    except (TypeError, ValueError):
+        return Response({"detail": "Precio inválido"}, status=400)
+
+    try:
+        stock = int(data.get("stock", 0))
+    except (TypeError, ValueError):
+        return Response({"detail": "Stock inválido"}, status=400)
+
+    if not nombre or precio < 0 or stock < 0:
+        return Response(
+            {"detail": "Nombre, precio y stock válidos son obligatorios"},
+            status=400
+        )   
+
     with connection.cursor() as cursor:
-        cursor.execute("INSERT INTO productos (descripcion, precio_final, stock, familia, activo) VALUES (%s,%s,%s,%s,1)", [nombre, precio, stock, data.get("familia", "JUGUETE")])
+
+        cursor.execute(
+            """
+            INSERT INTO productos
+            (descripcion, precio_final, stock, familia, activo, codigo_barra)
+            VALUES (%s, %s, %s, %s, 1, %s)
+            """,
+            [
+                nombre,
+                precio,
+                stock,
+                data.get("familia", "JUGUETE"),
+                codigo_barra
+            ]
+        )
+
         pid = cursor.lastrowid
-        cursor.execute("SELECT id, descripcion, precio_final, stock, codigo_barra, familia FROM productos WHERE id=%s", [pid])
+
+        cursor.execute(
+            """
+            SELECT id, descripcion, precio_final, stock, codigo_barra, familia
+            FROM productos
+            WHERE id = %s
+            """,
+            [pid]
+        )
+        producto = cursor.fetchone()
+        print("\n========== PRODUCTO GUARDADO ==========")
+        print("ID:", producto[0])
+        print("DESCRIPCION:", producto[1])
+        print("CODIGO BARRA:", producto[2])
+        print("=======================================\n")
         return Response(_product_dict(cursor.fetchone()), status=201)
 
 @api_view(["GET", "PATCH", "PUT", "DELETE"])
@@ -291,15 +354,46 @@ def AndroidProductoDetalle(request, pk):
             cursor.execute("UPDATE productos SET activo=0 WHERE id=%s", [pk]); return Response(status=204)
         data=request.data
         nombre=str(data.get("descripcion", data.get("nombre", row[1] or ""))).strip()
+        codigo_barra = str(
+            data.get("codigo_barra", row[4] or "")
+        ).strip()
         try: precio=float(data.get("precio_final", data.get("precio", row[2] or 0))); stock=int(data.get("stock", row[3] or 0))
         except (TypeError, ValueError): return Response({"detail":"Precio o stock inválido"}, status=400)
-        cursor.execute("UPDATE productos SET descripcion=%s, precio_final=%s, stock=%s, familia=%s WHERE id=%s", [nombre, precio, stock, data.get("familia", row[5] or ""), pk])
+        if not codigo_barra:
+            return Response(
+                {"detail": "El código de barras es obligatorio"},
+                status=400
+            )
+
+        if len(codigo_barra) > 50:
+            return Response(
+                {"detail": "El código de barras no puede superar los 50 caracteres"},
+                status=400
+            )
+        cursor.execute("""
+            UPDATE productos
+            SET descripcion=%s,
+            precio_final=%s,
+            stock=%s,
+            familia=%s,
+            codigo_barra=%s
+            WHERE id=%s
+        """, [
+            nombre,
+            precio,
+            stock,
+            data.get("familia", row[5] or ""),
+            codigo_barra,
+            pk
+        ])
         cursor.execute("SELECT id, descripcion, precio_final, stock, codigo_barra, familia FROM productos WHERE id=%s", [pk]); return Response(_product_dict(cursor.fetchone()))
 
 @api_view(["POST", "GET"])
 @permission_classes([IsAuthenticated])
 def AndroidVentas(request):
     if request.method == "POST":
+        if "caja_id" in request.data:
+            return _crear_venta_cajero(request)
         items=request.data.get("items", [])
         if not items: return Response({"detail":"La venta debe incluir productos"}, status=400)
         username=request.user.username
@@ -349,25 +443,96 @@ def AndroidVentas(request):
                     cursor.execute("INSERT INTO factura_detalle (factura_id, producto_id, cantidad, precio_unitario, subtotal) VALUES (%s,%s,%s,%s,%s)", [invoice_id,p[0],qty,unit,subtotal])
                     cursor.execute("UPDATE productos SET stock=stock-%s WHERE id=%s", [qty,p[0]])
                 return Response({"id":invoice_id,"date":timezone.now().isoformat(),"total":total,"userId":username,"clientName":"","items":[{"producto_id":p[0],"nombre":p[1],"cantidad":qty,"precio_unitario":unit,"subtotal":subtotal} for p,qty,unit,subtotal in normalized]}, status=201)
+    
+    # GET: consultar ventas con filtros opcionales.
     try:
-        extra_where, date_params = _sales_period_bounds(request.query_params)
+        extra_where, date_params = _sales_period_bounds(
+            request.query_params
+        )
+
+        id_where, id_params = _sales_id_filter(
+            request.query_params
+        )
+
     except ValueError as exc:
-        return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            {"detail": str(exc)},
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+    where_clause = extra_where + id_where
+    params = date_params + id_params
 
     with connection.cursor() as cursor:
-        cursor.execute(f"SELECT COUNT(*) FROM facturas WHERE 1=1{extra_where}", date_params)
+        # Cantidad total de ventas que coinciden con los filtros.
+        cursor.execute(
+            f"SELECT COUNT(*) FROM facturas WHERE 1=1{where_clause}",
+            params
+        )
+
         total_count = int(cursor.fetchone()[0] or 0)
-        cursor.execute(f"SELECT id, fecha, total, usuario_id FROM facturas WHERE 1=1{extra_where} ORDER BY fecha DESC, id DESC LIMIT 500", date_params)
-        rows=cursor.fetchall()
-        result=[]
+
+        # Obtener las ventas.
+        cursor.execute(
+            f"""
+            SELECT id, fecha, total, usuario_id
+            FROM facturas
+            WHERE 1=1{where_clause}
+            ORDER BY fecha DESC, id DESC
+            LIMIT 500
+            """,
+            params
+        )
+
+        rows = cursor.fetchall()
+        result = []
+
         for row in rows:
-            cursor.execute("SELECT d.producto_id, COALESCE(p.descripcion,'Producto'), d.cantidad, d.precio_unitario, d.subtotal FROM factura_detalle d LEFT JOIN productos p ON p.id=d.producto_id WHERE d.factura_id=%s", [row[0]])
-            items=[{"producto_id":int(i[0]),"nombre":i[1],"cantidad":int(i[2]),"precio_unitario":float(i[3]),"subtotal":float(i[4])} for i in cursor.fetchall()]
+            cursor.execute(
+                """
+                SELECT
+                    d.producto_id,
+                    COALESCE(p.descripcion, 'Producto'),
+                    d.cantidad,
+                    d.precio_unitario,
+                    d.subtotal
+                FROM factura_detalle d
+                LEFT JOIN productos p ON p.id = d.producto_id
+                WHERE d.factura_id = %s
+                """,
+                [row[0]]
+            )
+
+            items = [
+                {
+                    "producto_id": int(item[0]),
+                    "nombre": item[1],
+                    "cantidad": int(item[2]),
+                    "precio_unitario": float(item[3]),
+                    "subtotal": float(item[4])
+                }
+                for item in cursor.fetchall()
+            ]
+
             fecha = row[1]
-            fecha_str = fecha.isoformat() if hasattr(fecha, "isoformat") else (str(fecha) if fecha else None)
-            result.append({"id":int(row[0]),"date":fecha_str,"total":float(row[2]),"userId":str(row[3]),"clientName":"","items":items})
+            fecha_str = (
+                fecha.isoformat()
+                if hasattr(fecha, "isoformat")
+                else (str(fecha) if fecha else None)
+            )
+
+            result.append({
+                "id": int(row[0]),
+                "date": fecha_str,
+                "total": float(row[2]),
+                "userId": str(row[3]),
+                "clientName": "",
+                "items": items
+            })
+
         response = Response(result)
         response["X-Total-Count"] = str(total_count)
+
         return response
 
 @api_view(["GET"])
@@ -517,10 +682,51 @@ class AdminCajaDetalleView(APIView):
             cursor.execute("INSERT INTO caja_horarios(caja_id,hora_apertura,hora_cierre) VALUES(%s,%s,%s) ON DUPLICATE KEY UPDATE hora_apertura=VALUES(hora_apertura),hora_cierre=VALUES(hora_cierre)",[pk,apertura,cierre])
         return Response({"id":int(pk),"sucursal":sucursal,"nombre":nombre,"cajero":legacy_cashier,"hora_apertura":apertura,"hora_cierre":cierre})
     def delete(self, request, pk):
-        with connection.cursor() as cursor:
-            cursor.execute("DELETE FROM caja_horarios WHERE caja_id=%s",[pk]); cursor.execute("DELETE FROM cajas WHERE id=%s",[pk])
-            if cursor.rowcount == 0: return Response({"detail":"Caja no encontrada"},status=404)
-        return Response(status=204)
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+
+                # Verificar que la caja exista y bloquearla
+                cursor.execute(
+                    "SELECT id FROM cajas WHERE id=%s FOR UPDATE",
+                    [pk]
+                )
+                caja = cursor.fetchone()
+
+                if not caja:
+                    return Response(
+                        {"detail": "Caja no encontrada"},
+                        status=status.HTTP_404_NOT_FOUND
+                    )
+                cursor.execute(
+                    "UPDATE usuarios SET caja_id = NULL WHERE caja_id = %s",
+                    [pk]
+                )
+                # Eliminar los movimientos asociados
+                cursor.execute(
+                    "DELETE FROM caja_movimientos WHERE caja_id=%s",
+                    [pk]
+                )
+                movimientos_eliminados = cursor.rowcount
+
+                # Eliminar los horarios asociados
+                cursor.execute(
+                    "DELETE FROM caja_horarios WHERE caja_id=%s",
+                    [pk]
+                )
+
+                # Eliminar finalmente la caja
+                cursor.execute(
+                    "DELETE FROM cajas WHERE id=%s",
+                    [pk]
+                )
+
+        return Response(
+            {
+                "detail": "Caja eliminada correctamente",
+                "movimientos_eliminados": movimientos_eliminados
+            },
+            status=status.HTTP_200_OK
+        )
 
 # ========================= MODULO GERENTE =========================
 from datetime import datetime, date as datetime_date, time as datetime_time, timedelta
@@ -580,6 +786,29 @@ def _sales_period_bounds(query_params):
         raise ValueError("Periodo invalido. Use dia, mes o anio")
 
     return " AND fecha >= %s AND fecha < %s", [start, end]
+
+
+def _sales_id_filter(query_params):
+    """Filtra una factura por su ID."""
+    raw_id = (
+        query_params.get("id")
+        or query_params.get("factura_id")
+        or query_params.get("search")
+        or ""
+    ).strip()
+
+    if not raw_id:
+        return "", []
+
+    try:
+        invoice_id = int(raw_id)
+    except (TypeError, ValueError):
+        raise ValueError("El ID de la factura debe ser un número entero")
+
+    if invoice_id < 1:
+        raise ValueError("El ID de la factura debe ser mayor que cero")
+
+    return " AND id = %s", [invoice_id]
 
 
 def _is_manager(user):
@@ -737,3 +966,338 @@ class GerenteReportesView(APIView):
                 return Response({"tipo":tipo,"fecha":fecha.isoformat(),"recaudacion":float(total or 0),"ventas":int(count or 0),"total_sin_ajuste":float(gross or 0),"ganancia_estimada":profit if tipo=="ganancia" else None})
 
         return Response({"detail":"Tipo de informe inválido. Usá cajas, productos, recaudacion o ganancia"}, status=400)
+
+
+# ========================= CAJERO / PUNTO DE VENTA =========================
+# Tablas propias del flujo POS. Se mantienen separadas del dump SQL legado
+# para no asumir columnas que no están documentadas en ese esquema.
+import secrets
+import uuid
+
+def _ensure_pos_tables(cursor):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS pos_caja_sesiones (
+            id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            caja_id INT NOT NULL,
+            usuario_id INT NOT NULL,
+            estado VARCHAR(16) NOT NULL DEFAULT 'abierta',
+            scanner_token VARCHAR(80) NOT NULL,
+            abierta_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            cerrada_en DATETIME NULL,
+            INDEX idx_pos_caja_estado (caja_id, estado),
+            UNIQUE KEY uq_pos_scanner_token (scanner_token)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS pos_scanner_eventos (
+            id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            sesion_id BIGINT NOT NULL,
+            codigo_barra VARCHAR(128) NOT NULL,
+            recibido_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            consumido TINYINT(1) NOT NULL DEFAULT 0,
+            INDEX idx_pos_scanner_pendiente (sesion_id, consumido, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS pos_pagos (
+            id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            factura_id INT NOT NULL,
+            medio VARCHAR(16) NOT NULL,
+            monto DECIMAL(12,2) NOT NULL,
+            fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_pos_pago_factura (factura_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS pos_vouchers (
+            id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            codigo VARCHAR(32) NOT NULL,
+            factura_id INT NOT NULL,
+            monto DECIMAL(12,2) NOT NULL,
+            saldo DECIMAL(12,2) NOT NULL DEFAULT 0,
+            estado VARCHAR(16) NOT NULL DEFAULT 'usado',
+            creado_por INT NOT NULL,
+            creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_pos_voucher_codigo (codigo)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """)
+
+    cursor.execute("SHOW COLUMNS FROM pos_caja_sesiones LIKE 'efectivo_inicial'")
+    if not cursor.fetchone():
+        cursor.execute("ALTER TABLE pos_caja_sesiones ADD COLUMN efectivo_inicial DECIMAL(12,2) NOT NULL DEFAULT 0")
+    cursor.execute("SHOW COLUMNS FROM pos_vouchers LIKE 'medio_pago'")
+    if not cursor.fetchone():
+        cursor.execute("ALTER TABLE pos_vouchers ADD COLUMN medio_pago VARCHAR(16) NOT NULL DEFAULT 'efectivo'")
+    cursor.execute("ALTER TABLE pos_vouchers MODIFY factura_id INT NULL")
+
+
+def _cajero_legacy_user(request, cursor):
+    cursor.execute(
+        "SELECT id FROM usuarios WHERE usuario=%s AND estado=1 LIMIT 1",
+        [request.user.username]
+    )
+    return cursor.fetchone()
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def CajeroCajas(request):
+    with connection.cursor() as cursor:
+        _ensure_pos_tables(cursor)
+        legacy_user = _cajero_legacy_user(request, cursor)
+        if not legacy_user:
+            return Response({"detail":"Tu usuario no está vinculado a un operador de caja del sistema SQL."}, status=403)
+        cursor.execute("""
+            SELECT c.id, c.nombre, c.sucursal_id, COALESCE(s.nombre,'Sucursal'),
+                   COALESCE(h.hora_apertura,'09:00:00'),
+                   COALESCE(h.hora_cierre,'18:00:00'),
+                   COALESCE(ps.estado,'cerrada'), ps.id
+            FROM cajas c
+            LEFT JOIN sucursales s ON s.id=c.sucursal_id
+            LEFT JOIN caja_horarios h ON h.caja_id=c.id
+            LEFT JOIN pos_caja_sesiones ps ON ps.caja_id=c.id
+                AND ps.usuario_id=%s AND ps.estado='abierta'
+            WHERE c.usuario_id=%s
+            ORDER BY c.id
+        """, [legacy_user[0], legacy_user[0]])
+        rows = cursor.fetchall()
+    return Response([{
+        "id": int(r[0]), "nombre": r[1] or "Caja",
+        "sucursal_id": int(r[2]), "sucursal": r[3],
+        "hora_apertura": str(r[4]), "hora_cierre": str(r[5]),
+        "estado": r[6], "sesion_id": int(r[7]) if r[7] else None
+    } for r in rows])
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def CajeroAbrirCaja(request, caja_id):
+    try:
+        opening_amount = round(float(request.data.get("monto_inicial", 0) or 0), 2)
+    except (TypeError, ValueError):
+        return Response({"detail":"El monto inicial no es válido."}, status=400)
+    if opening_amount < 0:
+        return Response({"detail":"El monto inicial no puede ser negativo."}, status=400)
+    with connection.cursor() as cursor:
+        _ensure_pos_tables(cursor)
+        legacy_user = _cajero_legacy_user(request, cursor)
+        if not legacy_user:
+            return Response({"detail":"Tu usuario no está vinculado a un operador de caja."}, status=403)
+        cursor.execute("""
+            SELECT c.id, c.sucursal_id, COALESCE(h.hora_apertura,'09:00:00'),
+                   COALESCE(h.hora_cierre,'18:00:00')
+            FROM cajas c LEFT JOIN caja_horarios h ON h.caja_id=c.id
+            WHERE c.id=%s AND c.usuario_id=%s
+        """, [caja_id, legacy_user[0]])
+        box = cursor.fetchone()
+        if not box:
+            return Response({"detail":"La caja no está asignada a tu usuario."}, status=403)
+        cursor.execute("SELECT id, scanner_token FROM pos_caja_sesiones WHERE caja_id=%s AND usuario_id=%s AND estado='abierta' ORDER BY id DESC LIMIT 1", [caja_id, legacy_user[0]])
+        active = cursor.fetchone()
+        if active:
+            return Response({"detail":"La caja ya está abierta.", "sesion_id":int(active[0]), "scanner_token":active[1]}, status=409)
+        cursor.execute("SELECT id FROM pos_caja_sesiones WHERE caja_id=%s AND estado='abierta' LIMIT 1", [caja_id])
+        if cursor.fetchone():
+            return Response({"detail":"La caja ya está abierta por otra sesión de cajero."}, status=409)
+        current_clock = timezone.localtime(timezone.now(), ARGENTINA_TZ).time().strftime("%H:%M:%S")
+        if not (str(box[2]) <= current_clock <= str(box[3])):
+            return Response({"detail":f"La caja está fuera de su horario ({str(box[2])[:5]} a {str(box[3])[:5]})."}, status=403)
+        token = secrets.token_urlsafe(24)
+        cursor.execute("""
+            INSERT INTO pos_caja_sesiones (caja_id, usuario_id, estado, scanner_token, efectivo_inicial)
+            VALUES (%s,%s,'abierta',%s,%s)
+        """, [caja_id, legacy_user[0], token, opening_amount])
+        session_id = cursor.lastrowid
+    return Response({"caja_id":int(caja_id), "sesion_id":int(session_id),
+                     "scanner_token":token, "estado":"abierta", "monto_inicial":opening_amount}, status=201)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def CajeroCerrarCaja(request, caja_id):
+    with connection.cursor() as cursor:
+        _ensure_pos_tables(cursor)
+        legacy_user = _cajero_legacy_user(request, cursor)
+        if not legacy_user:
+            return Response({"detail":"Usuario cajero no vinculado."}, status=403)
+        cursor.execute("""
+            UPDATE pos_caja_sesiones SET estado='cerrada', cerrada_en=NOW()
+            WHERE caja_id=%s AND usuario_id=%s AND estado='abierta'
+        """, [caja_id, legacy_user[0]])
+        if cursor.rowcount == 0:
+            return Response({"detail":"No hay una sesión abierta para esta caja."}, status=409)
+    return Response({"caja_id":int(caja_id), "estado":"cerrada"})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def CajeroScannerEnviar(request, scanner_token):
+    barcode = str(request.data.get("codigo_barra", request.data.get("barcode", ""))).strip()
+    if not barcode or len(barcode) > 128:
+        return Response({"detail":"Código de barras inválido."}, status=400)
+    with connection.cursor() as cursor:
+        _ensure_pos_tables(cursor)
+        legacy_user = _cajero_legacy_user(request, cursor)
+        if not legacy_user:
+            return Response({"detail":"Usuario no vinculado."}, status=403)
+        cursor.execute("""
+            SELECT id FROM pos_caja_sesiones
+            WHERE scanner_token=%s AND usuario_id=%s AND estado='abierta'
+            LIMIT 1
+        """, [scanner_token, legacy_user[0]])
+        session = cursor.fetchone()
+        if not session:
+            return Response({"detail":"La sesión de escaneo no existe o está cerrada."}, status=404)
+        cursor.execute("INSERT INTO pos_scanner_eventos (sesion_id,codigo_barra) VALUES (%s,%s)", [session[0], barcode])
+    return Response({"recibido":True}, status=202)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def CajeroScannerSiguiente(request, caja_id):
+    with connection.cursor() as cursor:
+        _ensure_pos_tables(cursor)
+        legacy_user = _cajero_legacy_user(request, cursor)
+        if not legacy_user:
+            return Response({"detail":"Usuario no vinculado."}, status=403)
+        cursor.execute("""
+            SELECT e.id, e.codigo_barra
+            FROM pos_scanner_eventos e
+            INNER JOIN pos_caja_sesiones s ON s.id=e.sesion_id
+            WHERE s.caja_id=%s AND s.usuario_id=%s AND s.estado='abierta'
+              AND e.consumido=0
+            ORDER BY e.id LIMIT 1
+        """, [caja_id, legacy_user[0]])
+        event = cursor.fetchone()
+        if not event:
+            return Response({"pending":False})
+        cursor.execute("UPDATE pos_scanner_eventos SET consumido=1 WHERE id=%s", [event[0]])
+    return Response({"pending":True, "event_id":int(event[0]), "codigo_barra":event[1]})
+
+
+def _crear_venta_cajero(request):
+    items = request.data.get("items", [])
+    if not isinstance(items, list) or not items:
+        return Response({"detail":"La factura debe incluir productos."}, status=400)
+    try:
+        caja_id = int(request.data.get("caja_id"))
+        session_id = int(request.data.get("sesion_id"))
+    except (TypeError, ValueError):
+        return Response({"detail":"Caja o sesión inválida."}, status=400)
+    payment = request.data.get("pago", {})
+    try:
+        cash = round(float(payment.get("efectivo", 0) or 0), 2)
+        card = round(float(payment.get("tarjeta", 0) or 0), 2)
+        voucher = round(float(payment.get("voucher", 0) or 0), 2)
+        transfer = round(float(payment.get("transferencia", 0) or 0), 2)
+        voucher_code = str(payment.get("voucher_code", "")).strip().upper()
+    except (TypeError, ValueError):
+        return Response({"detail":"Importes de pago inválidos."}, status=400)
+    if min(cash, card, voucher, transfer) < 0:
+        return Response({"detail":"Los importes no pueden ser negativos."}, status=400)
+
+    with connection.cursor() as setup_cursor:
+        _ensure_pos_tables(setup_cursor)
+        _ensure_manager_tables(setup_cursor)
+
+    with transaction.atomic():
+        with connection.cursor() as cursor:
+            legacy_user = _cajero_legacy_user(request, cursor)
+            if not legacy_user:
+                return Response({"detail":"Tu usuario no está vinculado a un operador SQL."}, status=403)
+            cursor.execute("""
+                SELECT c.id,c.sucursal_id FROM cajas c
+                WHERE c.id=%s AND c.usuario_id=%s
+            """, [caja_id, legacy_user[0]])
+            box = cursor.fetchone()
+            if not box:
+                return Response({"detail":"La caja no está asignada a tu usuario."}, status=403)
+            cursor.execute("""
+                SELECT id FROM pos_caja_sesiones
+                WHERE id=%s AND caja_id=%s AND usuario_id=%s AND estado='abierta'
+                FOR UPDATE
+            """, [session_id, caja_id, legacy_user[0]])
+            if not cursor.fetchone():
+                return Response({"detail":"La caja no está abierta o la sesión venció."}, status=409)
+
+            current_clock = timezone.localtime(timezone.now(), ARGENTINA_TZ).time().strftime("%H:%M:%S")
+            cursor.execute("SELECT COALESCE(hora_apertura,'09:00:00'),COALESCE(hora_cierre,'18:00:00') FROM caja_horarios WHERE caja_id=%s", [caja_id])
+            hours = cursor.fetchone() or ("09:00:00","18:00:00")
+            if not (str(hours[0]) <= current_clock <= str(hours[1])):
+                return Response({"detail":"La caja está fuera de su horario de atención."}, status=403)
+            cursor.execute("SELECT hora_limite_ventas FROM gerente_configuracion WHERE sucursal_id=%s", [box[1]])
+            limit = cursor.fetchone()
+            if limit and current_clock > str(limit[0]):
+                return Response({"detail":f"Se alcanzó la hora límite de ventas ({str(limit[0])[:5]})."}, status=403)
+
+            normalized = []
+            total = 0.0
+            for item in items:
+                try:
+                    product_id = int(item.get("productId", item.get("producto_id")))
+                    quantity = int(item.get("quantity", item.get("cantidad")))
+                except (TypeError, ValueError):
+                    return Response({"detail":"Producto o cantidad inválida."}, status=400)
+                if quantity < 1:
+                    return Response({"detail":"La cantidad debe ser mayor a cero."}, status=400)
+                cursor.execute("""
+                    SELECT id,descripcion,precio_final,stock
+                    FROM productos WHERE id=%s AND activo=1 FOR UPDATE
+                """, [product_id])
+                product = cursor.fetchone()
+                if not product:
+                    return Response({"detail":f"Producto {product_id} no encontrado."}, status=400)
+                if int(product[3] or 0) < quantity:
+                    return Response({"detail":f"Stock insuficiente para {product[1]}."}, status=400)
+                unit = float(product[2] or 0)
+                subtotal = round(unit * quantity, 2)
+                total = round(total + subtotal, 2)
+                normalized.append((product, quantity, unit, subtotal))
+
+            voucher_row = None
+            if voucher_code:
+                cursor.execute("SELECT id,monto,saldo,estado FROM pos_vouchers WHERE codigo=%s FOR UPDATE", [voucher_code])
+                voucher_row = cursor.fetchone()
+                if not voucher_row or voucher_row[3] != "activo":
+                    return Response({"detail":"El voucher no existe o ya fue utilizado."}, status=400)
+                # El voucher se consume una sola vez. Si su valor supera el total,
+                # la diferencia se pierde; si es menor, se completa con otro medio.
+                voucher_face_value = round(float(voucher_row[2] or voucher_row[1] or 0), 2)
+                voucher = min(voucher_face_value, total)
+            elif voucher > 0:
+                return Response({"detail":"Para utilizar un voucher debés ingresar su código."}, status=400)
+            if round(cash + card + transfer + voucher, 2) != round(total, 2):
+                return Response({"detail":f"Los pagos deben sumar exactamente ${total:.2f}. El voucher aplicado es ${voucher:.2f}."}, status=400)
+
+            cursor.execute("""
+                INSERT INTO facturas (tipo,fecha,usuario_id,sucursal_id,caja_id,total,total_sin_ajuste,cobrada,cliente_nombre)
+                VALUES ('PV',%s,%s,%s,%s,%s,%s,1,NULL)
+            """, [timezone.now().replace(tzinfo=None), legacy_user[0], box[1], caja_id, total, total])
+            invoice_id = cursor.lastrowid
+            for product, quantity, unit, subtotal in normalized:
+                cursor.execute("""
+                    INSERT INTO factura_detalle (factura_id,producto_id,cantidad,precio_unitario,subtotal)
+                    VALUES (%s,%s,%s,%s,%s)
+                """, [invoice_id, product[0], quantity, unit, subtotal])
+                cursor.execute("UPDATE productos SET stock=stock-%s WHERE id=%s", [quantity, product[0]])
+
+            cursor.execute("INSERT INTO ventas (factura_id,monto_pagado,vuelto) VALUES (%s,%s,0)", [invoice_id, total])
+            for method, amount in (("efectivo", cash), ("tarjeta", card), ("transferencia", transfer)):
+                if amount > 0:
+                    cursor.execute("INSERT INTO pos_pagos (factura_id,medio,monto) VALUES (%s,%s,%s)", [invoice_id, method, amount])
+
+            if voucher > 0 and voucher_row:
+                cursor.execute("UPDATE pos_vouchers SET factura_id=%s, saldo=0, estado='consumido' WHERE id=%s", [invoice_id, voucher_row[0]])
+                cursor.execute("INSERT INTO pos_pagos (factura_id,medio,monto) VALUES (%s,'voucher',%s)", [invoice_id, voucher])
+
+            return Response({
+                "id":int(invoice_id), "date":timezone.now().isoformat(),
+                "total":total, "userId":request.user.username,
+                "clientName":"", "voucher_code":voucher_code,
+                "items":[{"producto_id":int(p[0]),"nombre":p[1],"cantidad":q,
+                          "precio_unitario":u,"subtotal":sub} for p,q,u,sub in normalized],
+                "pago":{"efectivo":cash,"tarjeta":card,"transferencia":transfer,"voucher":voucher,"voucher_code":voucher_code}
+            }, status=201)
+
+# Operaciones ampliadas del módulo de caja.
+from .pos_extra import crear_voucher, crear_achique, cerrar_caja_con_arqueo, informes_cierre_caja

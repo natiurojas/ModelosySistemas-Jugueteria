@@ -71,5 +71,7 @@ func _login() -> void:
 			if error_message == "":
 				error_message = "Error desconocido"
 			ErrorTxt.text = "%s: %d" % [str(error_message), response.status]
+	else:
+		get_tree().change_scene_to_file("res://Scenes/Home.tscn")
 	User.editable = true
 	Password.editable = true

@@ -1,0 +1,117 @@
+[gd_scene format=3 uid="uid://bop1767e36tbr"]
+
+[ext_resource type="Script" uid="uid://cq71cporo46lc" path="res://CSS/PanelCSS.gd" id="2_kk5dq"]
+[ext_resource type="Script" uid="uid://j0wxshqcovmo" path="res://CSS/LabelCSS.gd" id="3_x0qgq"]
+
+[sub_resource type="GDScript" id="GDScript_7077g"]
+script/source = "@tool
+extends ControlCSS
+
+@onready var TitleTxt: LabelCSS = %TitleTxt
+@onready var Quantity: LabelCSS = %QuantityTxt
+@onready var UnitPriceTxt: LabelCSS = %UnitPriceTxt
+@onready var SubtotalTxt: LabelCSS = %SubtotalTxt
+"
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_7lx4p"]
+bg_color = Color(1, 0.99215686, 0.972549, 1)
+
+[node name="ControlCSS" type="Control" unique_id=2094216411]
+custom_minimum_size = Vector2(1152, 100)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 1152.0
+offset_bottom = 100.0
+script = SubResource("GDScript_7077g")
+width_unit = 1
+css_min_size = Vector2(100, 100)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="Bg" type="Panel" parent="." unique_id=1417029235]
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 0
+offset_right = 1152.0
+offset_bottom = 100.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_7lx4p")
+script = ExtResource("2_kk5dq")
+width_unit = 1
+height_unit = 1
+css_min_size = Vector2(0, 100)
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="TitleTxt" type="Label" parent="." unique_id=743342851]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 57.6
+offset_top = 12.0
+offset_right = 211.6
+offset_bottom = 42.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 19
+text = "Osito de peluche"
+vertical_alignment = 1
+script = ExtResource("3_x0qgq")
+css_position = Vector2(5, 12)
+position_unit = 1
+font_size_css = 19
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="QuantityTxt" type="Label" parent="." unique_id=922801556]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 57.6
+offset_top = 45.0
+offset_right = 157.6
+offset_bottom = 75.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_font_sizes/font_size = 15
+text = "1 unidad"
+vertical_alignment = 1
+script = ExtResource("3_x0qgq")
+css_position = Vector2(5, 45)
+position_unit = 1
+font_size_css = 15
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="UnitPriceTxt" type="Label" parent="." unique_id=1058522758]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 764.0
+offset_top = 35.0
+offset_right = 864.0
+offset_bottom = 65.0
+theme_override_colors/font_color = Color(0.34747246, 0.4349749, 0.58262926, 1)
+theme_override_font_sizes/font_size = 15
+text = "$ 5000"
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("3_x0qgq")
+screen_anchor = 2
+css_position = Vector2(25, 35)
+position_unit = 1
+font_size_css = 15
+text_align_css = 1
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="SubtotalTxt" type="Label" parent="." unique_id=1330706857]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 994.4
+offset_top = 35.0
+offset_right = 1094.4
+offset_bottom = 65.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_font_sizes/font_size = 19
+text = "$5000"
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("3_x0qgq")
+screen_anchor = 2
+css_position = Vector2(5, 35)
+position_unit = 1
+font_size_css = 19
+text_align_css = 1
+metadata/_custom_type_script = "uid://j0wxshqcovmo"

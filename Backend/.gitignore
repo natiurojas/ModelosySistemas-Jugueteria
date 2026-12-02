@@ -1,2 +1,2 @@
 Project/Project/__pycache__/
-Project/Api/__pycache__/
+Project/Api/__pycache__/\n.env\n.env.*\n!.env.example\n__pycache__/\n*.py[cod]\n.venv/\nvenv/\n

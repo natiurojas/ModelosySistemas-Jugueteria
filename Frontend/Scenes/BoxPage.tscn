@@ -1,0 +1,454 @@
+[gd_scene format=3 uid="uid://d2360ocw2vkkl"]
+
+[ext_resource type="Script" uid="uid://6wkc5phi5s1v" path="res://Scripts/BoxPage.gd" id="1"]
+[ext_resource type="Script" uid="uid://cq71cporo46lc" path="res://CSS/PanelCSS.gd" id="2_4irn5"]
+[ext_resource type="Script" uid="uid://j0wxshqcovmo" path="res://CSS/LabelCSS.gd" id="3_s0ldk"]
+[ext_resource type="Script" uid="uid://bcan6eune6gw3" path="res://CSS/ButtonCSS.gd" id="4_s0ldk"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_4irn5"]
+bg_color = Color(1, 0.99215686, 0.972549, 1)
+
+[sub_resource type="SystemFont" id="SystemFont_s0ldk"]
+font_names = PackedStringArray("Sans-Serif")
+subpixel_positioning = 0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_s0ldk"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_fbanv"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.95, 0.95, 0.95, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_4sokb"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.5, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="GDScript" id="GDScript_x072k"]
+script/source = "@tool
+extends LineEditCSS
+
+func _on_text_changed(new_text: String) -> void:
+	var regex := RegEx.new()
+	regex.compile(\"[^0-9.]\")
+
+	var filtered_text := regex.sub(new_text, \"\", true)
+
+	if text != filtered_text:
+		text = filtered_text
+		caret_column = text.length()
+"
+
+[sub_resource type="SystemFont" id="SystemFont_x072k"]
+font_names = PackedStringArray("Sans-Serif")
+subpixel_positioning = 0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_si7ta"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_0j0hy"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.7292472, 0.21761918, 0.37449932, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_82xwv"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_g6jgw"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.14509805, 0.14509805, 0.14509805, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_kdus0"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(1, 1, 1, 0)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_81ici"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.8552818, 0.71561086, 0.88887155, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_5xxjm"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.5234364, 0.30246004, 0.5779321, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_5tgrf"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.6884224, 0.44772935, 0.745848, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_xo85l"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.14509805, 0.14509805, 0.14509805, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_0hub3"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(1, 1, 1, 0)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="Animation" id="Animation_s0ldk"]
+length = 0.001
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:visible")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [false]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath(".:modulate")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Color(1, 1, 1, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_4sokb"]
+resource_name = "quit"
+length = 0.5
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:visible")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.5),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [true, false]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath(".:modulate")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.5),
+"transitions": PackedFloat32Array(0.40612632, 1),
+"update": 0,
+"values": [Color(1, 1, 1, 1), Color(1, 1, 1, 0)]
+}
+
+[sub_resource type="Animation" id="Animation_fbanv"]
+resource_name = "show"
+length = 0.5
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:visible")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [true]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath(".:modulate")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.5),
+"transitions": PackedFloat32Array(0.3077861, 1),
+"update": 0,
+"values": [Color(1, 1, 1, 0), Color(1, 1, 1, 1)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_4sokb"]
+_data = {
+&"RESET": SubResource("Animation_s0ldk"),
+&"quit": SubResource("Animation_4sokb"),
+&"show": SubResource("Animation_fbanv")
+}
+
+[node name="BoxPage" type="Control" unique_id=772586545]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 1152.0
+offset_bottom = 648.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="Monto" type="Panel" parent="." unique_id=863075541]
+unique_name_in_owner = true
+visible = false
+modulate = Color(1, 1, 1, 0)
+layout_mode = 0
+script = ExtResource("2_4irn5")
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="Bg" type="Panel" parent="Monto" unique_id=90911387]
+layout_mode = 0
+offset_left = -300.0
+offset_top = -125.0
+offset_right = 300.0
+offset_bottom = 125.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_4irn5")
+script = ExtResource("2_4irn5")
+screen_anchor = 4
+css_size = Vector2(600, 250)
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="LabelCSS" type="Label" parent="Monto/Bg" unique_id=421412267]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 42.0
+offset_top = 23.275
+offset_right = 171.0
+offset_bottom = 57.275
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_constants/outline_size = 2
+theme_override_fonts/font = SubResource("SystemFont_s0ldk")
+theme_override_font_sizes/font_size = 29
+text = "Abrir Caja"
+vertical_alignment = 1
+script = ExtResource("3_s0ldk")
+css_position = Vector2(7, 9.31)
+position_unit = 1
+font_size_css = 29
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="WelcomeTxt2" type="Label" parent="Monto/Bg" unique_id=774094139]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 42.0
+offset_top = 67.15
+offset_right = 402.0
+offset_bottom = 97.15
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_fonts/font = SubResource("SystemFont_s0ldk")
+theme_override_font_sizes/font_size = 20
+text = "Ingresa el monto inicial para abrir la caja"
+vertical_alignment = 1
+script = ExtResource("3_s0ldk")
+css_position = Vector2(7, 26.86)
+position_unit = 1
+font_size_css = 20
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="MontoTxt" type="LineEdit" parent="Monto/Bg" unique_id=2119290795]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 42.0
+offset_top = 111.149994
+offset_right = 552.0
+offset_bottom = 155.15
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_placeholder_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_colors/selection_color = Color(0.25, 0.5, 1, 0.5)
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_s0ldk")
+theme_override_styles/read_only = SubResource("StyleBoxFlat_fbanv")
+theme_override_styles/focus = SubResource("StyleBoxFlat_4sokb")
+placeholder_text = "$0"
+script = SubResource("GDScript_x072k")
+css_position = Vector2(7, 44.46)
+css_position_unit = 1
+css_size = Vector2(85, 40)
+css_width_unit = 1
+metadata/_custom_type_script = "uid://bm2fkq62p4pni"
+
+[node name="SaveBtn" type="Button" parent="Monto/Bg" unique_id=603103987]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 42.0
+offset_top = 175.0
+offset_right = 292.0
+offset_bottom = 225.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_colors/font_outline_color = Color(1, 1, 1, 1)
+theme_override_constants/outline_size = 1
+theme_override_fonts/font = SubResource("SystemFont_x072k")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_si7ta")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_0j0hy")
+theme_override_styles/hover = SubResource("StyleBoxFlat_82xwv")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_g6jgw")
+theme_override_styles/focus = SubResource("StyleBoxFlat_kdus0")
+text = "Guardar Producto"
+script = ExtResource("4_s0ldk")
+css_position = Vector2(7, 70)
+position_unit = 1
+css_size = Vector2(250, 50)
+font_size_css = 20
+background_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+hover_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+pressed_color_css = Color(0.7292472, 0.21761918, 0.37449932, 1)
+metadata/_custom_type_script = "uid://bcan6eune6gw3"
+
+[node name="CancelBtn" type="Button" parent="Monto/Bg" unique_id=976887749]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 310.14
+offset_top = 175.0
+offset_right = 560.14
+offset_bottom = 225.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_colors/font_outline_color = Color(1, 1, 1, 1)
+theme_override_constants/outline_size = 1
+theme_override_fonts/font = SubResource("SystemFont_x072k")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBoxFlat_81ici")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_5xxjm")
+theme_override_styles/hover = SubResource("StyleBoxFlat_5tgrf")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_xo85l")
+theme_override_styles/focus = SubResource("StyleBoxFlat_0hub3")
+text = "Cancelar"
+script = ExtResource("4_s0ldk")
+css_position = Vector2(51.69, 70)
+position_unit = 1
+css_size = Vector2(250, 50)
+font_size_css = 20
+background_color_css = Color(0.8552818, 0.71561086, 0.88887155, 1)
+hover_color_css = Color(0.6884224, 0.44772935, 0.745848, 1)
+pressed_color_css = Color(0.5234364, 0.30246004, 0.5779321, 1)
+metadata/_custom_type_script = "uid://bcan6eune6gw3"
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Monto" unique_id=1358752248]
+libraries/ = SubResource("AnimationLibrary_4sokb")
+
+[connection signal="text_changed" from="Monto/Bg/MontoTxt" to="Monto/Bg/MontoTxt" method="_on_text_changed"]
+[connection signal="pressed" from="Monto/Bg/SaveBtn" to="." method="_on_save_btn_pressed"]
+[connection signal="pressed" from="Monto/Bg/CancelBtn" to="." method="_on_cancel_btn_pressed"]

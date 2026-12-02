@@ -1,0 +1,164 @@
+[gd_scene format=3 uid="uid://da5gm33sdi6bo"]
+
+[ext_resource type="Script" uid="uid://dtowbocmj476p" path="res://CSS/ControlCSS.gd" id="1_qd43k"]
+[ext_resource type="Script" uid="uid://cq71cporo46lc" path="res://CSS/PanelCSS.gd" id="2_hm2wn"]
+[ext_resource type="Script" uid="uid://cbge0w1yn4o1h" path="res://CSS/HBoxContainerCSS.gd" id="3_fm7xy"]
+[ext_resource type="Script" uid="uid://b506vcpmc8ksg" path="res://CSS/HSeparatorCSS.gd" id="4_kcxhe"]
+[ext_resource type="Script" uid="uid://j0wxshqcovmo" path="res://CSS/LabelCSS.gd" id="5_f6708"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_e778l"]
+bg_color = Color(0.98039216, 0.9607843, 0.9882353, 1)
+border_width_left = 10
+border_width_top = 5
+border_width_right = 10
+border_width_bottom = 10
+border_color = Color(0.8158153, 0.81581545, 0.8158154, 1)
+border_blend = true
+
+[node name="Header" type="Control" unique_id=1762393043]
+custom_minimum_size = Vector2(900, 75)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 900.0
+offset_bottom = 75.0
+script = ExtResource("1_qd43k")
+css_size = Vector2(900, 75)
+css_min_size = Vector2(900, 75)
+css_max_size = Vector2(900, -1)
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="PanelCSS" type="Panel" parent="." unique_id=460295030]
+custom_minimum_size = Vector2(900, 0)
+layout_mode = 0
+offset_right = 900.0
+offset_bottom = 75.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_e778l")
+script = ExtResource("2_hm2wn")
+css_size = Vector2(900, 100)
+height_unit = 1
+css_min_size = Vector2(900, 0)
+css_max_size = Vector2(900, -1)
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="HBoxContainerCSS" type="HBoxContainer" parent="." unique_id=1773287759]
+custom_minimum_size = Vector2(900, 0)
+layout_mode = 0
+offset_right = 900.0
+offset_bottom = 75.0
+script = ExtResource("3_fm7xy")
+width_unit = 1
+height_unit = 1
+css_min_size = Vector2(900, 0)
+css_max_size = Vector2(900, -1)
+metadata/_custom_type_script = "uid://cbge0w1yn4o1h"
+
+[node name="HSeparator" type="HSeparator" parent="HBoxContainerCSS" unique_id=125722300]
+modulate = Color(1, 1, 1, 0)
+custom_minimum_size = Vector2(45, 0)
+layout_mode = 2
+script = ExtResource("4_kcxhe")
+css_min_size = Vector2(5, 0)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://b506vcpmc8ksg"
+
+[node name="LabelCSS" type="Label" parent="HBoxContainerCSS" unique_id=991502231]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 27
+text = "Nombre"
+vertical_alignment = 1
+script = ExtResource("5_f6708")
+css_min_size = Vector2(20, 0)
+min_width_unit = 1
+font_size_css = 27
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="HSeparator2" type="HSeparator" parent="HBoxContainerCSS" unique_id=1420013801]
+modulate = Color(1, 1, 1, 0)
+custom_minimum_size = Vector2(117, 0)
+layout_mode = 2
+script = ExtResource("4_kcxhe")
+css_min_size = Vector2(13, 0)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://b506vcpmc8ksg"
+
+[node name="LabelCSS2" type="Label" parent="HBoxContainerCSS" unique_id=1681450155]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 27
+text = "Categoria"
+vertical_alignment = 1
+script = ExtResource("5_f6708")
+css_min_size = Vector2(10, 0)
+min_width_unit = 1
+font_size_css = 27
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="HSeparator3" type="HSeparator" parent="HBoxContainerCSS" unique_id=318145690]
+modulate = Color(1, 1, 1, 0)
+custom_minimum_size = Vector2(45, 0)
+layout_mode = 2
+script = ExtResource("4_kcxhe")
+css_min_size = Vector2(5, 0)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://b506vcpmc8ksg"
+
+[node name="LabelCSS3" type="Label" parent="HBoxContainerCSS" unique_id=147610132]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_font_sizes/font_size = 27
+text = "Precio"
+vertical_alignment = 1
+script = ExtResource("5_f6708")
+css_min_size = Vector2(15, 0)
+min_width_unit = 1
+font_size_css = 27
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="HSeparator4" type="HSeparator" parent="HBoxContainerCSS" unique_id=480500661]
+modulate = Color(1, 1, 1, 0)
+custom_minimum_size = Vector2(45, 0)
+layout_mode = 2
+script = ExtResource("4_kcxhe")
+css_min_size = Vector2(5, 0)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://b506vcpmc8ksg"
+
+[node name="LabelCSS4" type="Label" parent="HBoxContainerCSS" unique_id=1368210008]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_font_sizes/font_size = 27
+text = "Stock"
+vertical_alignment = 1
+script = ExtResource("5_f6708")
+css_size = Vector2(0, 30)
+css_min_size = Vector2(5, 0)
+min_width_unit = 1
+font_size_css = 27
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="HSeparator5" type="HSeparator" parent="HBoxContainerCSS" unique_id=1258387626]
+modulate = Color(1, 1, 1, 0)
+custom_minimum_size = Vector2(63, 0)
+layout_mode = 2
+script = ExtResource("4_kcxhe")
+css_min_size = Vector2(7, 0)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://b506vcpmc8ksg"
+
+[node name="LabelCSS5" type="Label" parent="HBoxContainerCSS" unique_id=1734072236]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_font_sizes/font_size = 27
+text = "Acciones"
+vertical_alignment = 1
+script = ExtResource("5_f6708")
+css_size = Vector2(0, 30)
+css_min_size = Vector2(5, 0)
+min_width_unit = 1
+font_size_css = 27
+metadata/_custom_type_script = "uid://j0wxshqcovmo"

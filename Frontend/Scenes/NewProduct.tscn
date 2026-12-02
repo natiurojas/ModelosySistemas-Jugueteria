@@ -1,0 +1,1185 @@
+[gd_scene format=3 uid="uid://8o3qdaci7eg1"]
+
+[ext_resource type="Script" uid="uid://dtowbocmj476p" path="res://CSS/ControlCSS.gd" id="1_pkkih"]
+[ext_resource type="Script" uid="uid://oxlajmcpj6ga" path="res://CSS/ScrollContainerCSS.gd" id="1_yvmy1"]
+[ext_resource type="Script" uid="uid://cq71cporo46lc" path="res://CSS/PanelCSS.gd" id="2_fhnme"]
+[ext_resource type="Script" uid="uid://bcan6eune6gw3" path="res://CSS/ButtonCSS.gd" id="4_lkxw3"]
+[ext_resource type="Texture2D" uid="uid://cvd6cimbhhtu8" path="res://Assets/loading_circle.png" id="7_5siro"]
+[ext_resource type="Script" uid="uid://e0687jlh8o6u" path="res://CSS/TextureRectCSS.gd" id="8_dts3p"]
+[ext_resource type="Script" uid="uid://j0wxshqcovmo" path="res://CSS/LabelCSS.gd" id="9_yppni"]
+[ext_resource type="Script" uid="uid://bm2fkq62p4pni" path="res://CSS/LineEditCSS.gd" id="14_8sq1i"]
+
+[sub_resource type="GDScript" id="GDScript_pq183"]
+script/source = "@tool
+extends ControlCSS
+
+@onready var NombreTxt: LineEditCSS = %NombreTxt
+@onready var DescripcionTxt: LineEditCSS = %DescripcionTxt
+@onready var CategoriaTxt: LineEditCSS = %CategoriaTxt
+@onready var PrecioTxt: LineEditCSS = %PrecioTxt
+@onready var StockTxt: LineEditCSS = %StockTxt
+@onready var BarcodeTxt: LineEditCSS = %BarcodeTxt
+@onready var AddProductBtn: ButtonCSS = %AddProductBtn
+@onready var ErrorTxt: LabelCSS = %ErrorTxt
+@onready var LoadingScreen: PanelCSS = %LoadingScreen
+
+## -1 = crear producto; un ID válido = editar producto.
+## Asignalo antes de agregar esta escena al árbol.
+signal product_saved(product: Dictionary)
+
+@export var product_id: int = -1
+
+var _saving := false
+
+func _ready() -> void:
+	super._ready()
+
+	if Engine.is_editor_hint():
+		return
+
+	%LoadingCircleAnim.play(\"rotate\")
+	LoadingScreen.visible = false
+	ErrorTxt.text = \"\"
+
+	# Conectar señales desde código para no depender de conexiones del editor.
+	if not AddProductBtn.pressed.is_connected(_on_add_product_pressed):
+		AddProductBtn.pressed.connect(_on_add_product_pressed)
+	if not PrecioTxt.text_changed.is_connected(_on_price_text_changed):
+		PrecioTxt.text_changed.connect(_on_price_text_changed)
+	if not StockTxt.text_changed.is_connected(_on_stock_text_changed):
+		StockTxt.text_changed.connect(_on_stock_text_changed)
+	if product_id > 0:
+		AddProductBtn.text = \"Guardar cambios\"
+		await cargar_producto(product_id)
+	else:
+		AddProductBtn.text = \"Guardar producto\"
+
+## Puede llamarse desde el código que instancia esta pantalla.
+func set_product_id(id: int):
+	product_id = id
+
+
+func show_error(text: String) -> void:
+	ErrorTxt.text = text
+	ErrorTxt.get_node(\"AnimationPlayer\").play(\"show\")
+
+func _set_loading(active: bool) -> void:
+	LoadingScreen.visible = active
+	AddProductBtn.disabled = active
+	_saving = active
+
+# ------------------------------------------------------------
+# CARGAR PRODUCTO PARA EDICIÓN
+# ------------------------------------------------------------
+
+func cargar_producto(id: int) -> void:
+	LoadingScreen.visible = true
+	var response: Dictionary = await BackendClient.get_producto(id)
+	LoadingScreen.visible = false
+
+	if not response.get(\"ok\", false):
+		show_error(\"Error cargando producto: %s\" % response.get(\"error\", \"Error desconocido\"))
+		return
+	
+	var product: Dictionary = response.get(\"data\", {})
+	print(product)
+	NombreTxt.text = str(product.get(\"nombre\", \"\"))
+	DescripcionTxt.text = str(product.get(\"descripcion\", \"\"))
+	CategoriaTxt.text = str(product.get(\"categoria\", \"\"))
+	PrecioTxt.text = str(product.get(\"precio\", 0))
+	StockTxt.text = str(int(product.get(\"stock\", 0)))
+	BarcodeTxt.text = str(product.get(\"codigo_barra\", 0))
+
+# ------------------------------------------------------------
+# FILTRO MANUAL DE CAMPOS NUMÉRICOS
+# ------------------------------------------------------------
+
+func _on_price_text_changed(new_text: String) -> void:
+	# Precio: dígitos y un único separador decimal. Se admite coma y se
+	# convierte a punto para que float() pueda interpretarlo.
+	var filtered := \"\"
+	var has_separator := false
+	for character in new_text:
+		if character.is_valid_int():
+			filtered += character
+		elif (character == \".\" or character == \",\") and not has_separator:
+			filtered += \".\"
+			has_separator = true
+	_replace_filtered_text(PrecioTxt, filtered)
+
+func _on_stock_text_changed(new_text: String) -> void:
+	var filtered := \"\"
+	for character in new_text:
+		if character.is_valid_int():
+			filtered += character
+	_replace_filtered_text(StockTxt, filtered)
+
+func _replace_filtered_text(field: LineEditCSS, filtered: String) -> void:
+	if field.text == filtered:
+		return
+	var old_caret := field.caret_column
+	field.text = filtered
+	field.caret_column = mini(old_caret, filtered.length())
+
+# ------------------------------------------------------------
+# GUARDAR / CREAR PRODUCTO
+# ------------------------------------------------------------
+
+func _on_add_product_pressed() -> void:
+	if _saving:
+		return
+
+	var name := NombreTxt.text.strip_edges()
+	var description := DescripcionTxt.text.strip_edges()
+	var category := CategoriaTxt.text.strip_edges()
+	var price_text := PrecioTxt.text.strip_edges().replace(\",\", \".\")
+	var stock_text := StockTxt.text.strip_edges()
+	var barcode_text := BarcodeTxt.text.strip_edges()
+
+	if name.is_empty():
+		show_error(\"Ingresá el nombre del producto\")
+		NombreTxt.grab_focus()
+		return
+
+	if category.is_empty():
+		show_error(\"Ingresá una categoría\")
+		CategoriaTxt.grab_focus()
+		return
+
+	if price_text.is_empty():
+		show_error(\"Ingresá el precio\")
+		PrecioTxt.grab_focus()
+		return
+
+	if stock_text.is_empty():
+		show_error(\"Ingresá el stock\")
+		StockTxt.grab_focus()
+		return
+
+	var price := price_text.to_float()
+	if not price_text.is_valid_float() or price < 0.0:
+		show_error(\"Precio inválido\")
+		PrecioTxt.grab_focus()
+		return
+
+	if not stock_text.is_valid_int() or stock_text.to_int() < 0:
+		show_error(\"Stock inválido\")
+		StockTxt.grab_focus()
+		return
+	
+	if barcode_text.is_empty():
+		show_error(\"Ingresá el codigo de barras\")
+		StockTxt.grab_focus()
+		return
+
+	# Django espera estos nombres de campos: descripcion, precio, stock, familia.
+	var product_data := {
+		\"descripcion\": name,
+		\"precio\": price,
+		\"stock\": stock_text.to_int(),
+		\"familia\": category,
+		\"codigo_barra\": barcode_text
+	}
+
+	_set_loading(true)
+	var response: Dictionary
+
+	if product_id > 0:
+		response = await BackendClient.actualizar_producto(product_id, product_data)
+	else:
+		response = await BackendClient.crear_producto(product_data)
+
+	_set_loading(false)
+
+	if response.get(\"ok\", false):
+		show_error(\"Producto actualizado\" if product_id > 0 else \"Producto agregado\")
+		product_saved.emit(response.get(\"data\", product_data))
+		print(response)
+		# El nodo padre puede escuchar product_saved para refrescar el catálogo
+		# y cerrar esta pantalla según tu sistema de escenas.
+	else:
+		show_error(\"Error guardando producto: %s\" % response.get(\"error\", \"Error desconocido\"))
+"
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_jhiqk"]
+bg_color = Color(1, 0.99215686, 0.972549, 1)
+
+[sub_resource type="SystemFont" id="SystemFont_pq183"]
+font_names = PackedStringArray("Sans-Serif")
+subpixel_positioning = 0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_yvmy1"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_5siro"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.95, 0.95, 0.95, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dts3p"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.5, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bvrmc"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_36f32"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.95, 0.95, 0.95, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_lkxw3"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.5, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_8sq1i"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_72kby"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.95, 0.95, 0.95, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_xg31y"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.5, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_p0aih"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_yppni"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.95, 0.95, 0.95, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_8j4y6"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.5, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="GDScript" id="GDScript_bksmu"]
+script/source = "@tool
+extends LineEditCSS
+
+func _on_text_changed(new_text: String) -> void:
+	var regex := RegEx.new()
+	regex.compile(\"[^0-9.]\")
+
+	var filtered_text := regex.sub(new_text, \"\", true)
+
+	if text != filtered_text:
+		text = filtered_text
+		caret_column = text.length()
+"
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hovpl"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_okddm"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.95, 0.95, 0.95, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_w36i7"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.5, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="GDScript" id="GDScript_psaui"]
+script/source = "@tool
+extends LineEditCSS
+
+func _on_text_changed(new_text: String) -> void:
+	var regex := RegEx.new()
+	regex.compile(\"[^0-9]\")
+
+	var filtered_text := regex.sub(new_text, \"\", true)
+
+	if text != filtered_text:
+		text = filtered_text
+		caret_column = text.length()
+"
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_vjkwd"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wivns"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(0.95, 0.95, 0.95, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_1jmu4"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.5, 1, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="SystemFont" id="SystemFont_gke3t"]
+font_names = PackedStringArray("Sans-Serif")
+subpixel_positioning = 0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_0135m"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_w1q0p"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.7292472, 0.21761918, 0.37449932, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_t4y3q"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.94509804, 0.5176471, 0.6156863, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_gynaf"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0.14509805, 0.14509805, 0.14509805, 1)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wttuu"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(1, 1, 1, 0)
+border_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_8esna"]
+content_margin_left = 8.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.7, 0.7, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="Animation" id="Animation_21b8m"]
+length = 0.001
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:modulate")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Color(1, 1, 1, 0)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath(".:visible")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [false]
+}
+
+[sub_resource type="Animation" id="Animation_vvcdl"]
+resource_name = "show"
+length = 2.0
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:modulate")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.39999998, 1.1, 1.9666667),
+"transitions": PackedFloat32Array(1, 1, 1, 1),
+"update": 0,
+"values": [Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 1), Color(1, 1, 1, 0)]
+}
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath(".:visible")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 2),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [true, false]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_u7vrm"]
+_data = {
+&"RESET": SubResource("Animation_21b8m"),
+&"show": SubResource("Animation_vvcdl")
+}
+
+[sub_resource type="Animation" id="Animation_5vvyt"]
+length = 0.001
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:rotation")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [0.0]
+}
+
+[sub_resource type="Animation" id="Animation_c6i3y"]
+resource_name = "rotate"
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath(".:rotation")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.0, 6.2831855]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_jhiqk"]
+_data = {
+&"RESET": SubResource("Animation_5vvyt"),
+&"rotate": SubResource("Animation_c6i3y")
+}
+
+[node name="NewProduct" type="Control" unique_id=229835883]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 1152.0
+offset_bottom = 648.0
+script = SubResource("GDScript_pq183")
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="ScrollContainerCSS" type="ScrollContainer" parent="." unique_id=1692695887]
+layout_mode = 0
+offset_right = 1152.0
+offset_bottom = 648.0
+scroll_vertical = 100
+script = ExtResource("1_yvmy1")
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://oxlajmcpj6ga"
+
+[node name="ControlCSS" type="Control" parent="ScrollContainerCSS" unique_id=1612068300]
+custom_minimum_size = Vector2(1152, 1500)
+layout_mode = 2
+script = ExtResource("1_pkkih")
+css_size = Vector2(100, 648)
+width_unit = 1
+css_min_size = Vector2(100, 1500)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="Bg" type="Panel" parent="ScrollContainerCSS/ControlCSS" unique_id=1632222805]
+layout_mode = 0
+offset_right = 1152.0
+offset_bottom = 1500.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_jhiqk")
+script = ExtResource("2_fhnme")
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="Form" type="Control" parent="ScrollContainerCSS/ControlCSS" unique_id=1841754371]
+anchors_preset = 0
+offset_left = 86.39996
+offset_top = 150.0
+offset_right = 1065.6001
+offset_bottom = 1275.0
+script = ExtResource("1_pkkih")
+screen_anchor = 1
+css_position = Vector2(0, 10)
+position_unit = 1
+css_size = Vector2(85, 75)
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="LabelCSS" type="Label" parent="ScrollContainerCSS/ControlCSS/Form" unique_id=588591360]
+layout_mode = 0
+offset_left = 48.96
+offset_right = 515.96
+offset_bottom = 48.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_constants/outline_size = 3
+theme_override_fonts/font = SubResource("SystemFont_pq183")
+theme_override_font_sizes/font_size = 42
+text = "Informacion del Producto"
+vertical_alignment = 1
+script = ExtResource("9_yppni")
+css_position = Vector2(5, 0)
+position_unit = 1
+font_size_css = 42
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="Nombre" type="Control" parent="ScrollContainerCSS/ControlCSS/Form" unique_id=1372810149]
+anchors_preset = 0
+offset_left = 48.96
+offset_top = 101.25
+offset_right = 881.27997
+offset_bottom = 246.25
+script = ExtResource("1_pkkih")
+css_position = Vector2(5, 9)
+position_unit = 1
+css_size = Vector2(85, 145)
+width_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="LabelCSS" type="Label" parent="ScrollContainerCSS/ControlCSS/Form/Nombre" unique_id=351922212]
+layout_mode = 0
+offset_right = 128.0
+offset_bottom = 41.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_fonts/font = SubResource("SystemFont_pq183")
+theme_override_font_sizes/font_size = 36
+text = "Nombre"
+vertical_alignment = 1
+script = ExtResource("9_yppni")
+position_unit = 1
+font_size_css = 36
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="NombreTxt" type="LineEdit" parent="ScrollContainerCSS/ControlCSS/Form/Nombre" unique_id=439396298]
+unique_name_in_owner = true
+layout_mode = 0
+offset_top = 70.0
+offset_right = 832.31995
+offset_bottom = 145.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_placeholder_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_colors/selection_color = Color(0.25, 0.5, 1, 0.5)
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_yvmy1")
+theme_override_styles/read_only = SubResource("StyleBoxFlat_5siro")
+theme_override_styles/focus = SubResource("StyleBoxFlat_dts3p")
+placeholder_text = "Nombre del Producto"
+script = ExtResource("14_8sq1i")
+css_anchor = 7
+css_position_unit = 1
+css_size = Vector2(100, 75)
+css_width_unit = 1
+css_text_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+css_font_size = 26
+css_placeholder = "Nombre del Producto"
+metadata/_custom_type_script = "uid://bm2fkq62p4pni"
+
+[node name="Descripcion" type="Control" parent="ScrollContainerCSS/ControlCSS/Form" unique_id=1672155829]
+anchors_preset = 0
+offset_left = 48.96
+offset_top = 270.0
+offset_right = 881.27997
+offset_bottom = 465.0
+script = ExtResource("1_pkkih")
+css_position = Vector2(5, 24)
+position_unit = 1
+css_size = Vector2(85, 195)
+width_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="LabelCSS" type="Label" parent="ScrollContainerCSS/ControlCSS/Form/Descripcion" unique_id=1829573065]
+layout_mode = 0
+offset_right = 188.0
+offset_bottom = 41.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_fonts/font = SubResource("SystemFont_pq183")
+theme_override_font_sizes/font_size = 36
+text = "Descripcion"
+vertical_alignment = 1
+script = ExtResource("9_yppni")
+position_unit = 1
+font_size_css = 36
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="DescripcionTxt" type="LineEdit" parent="ScrollContainerCSS/ControlCSS/Form/Descripcion" unique_id=1739790751]
+unique_name_in_owner = true
+layout_mode = 0
+offset_top = 70.0
+offset_right = 832.31995
+offset_bottom = 195.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_placeholder_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_colors/selection_color = Color(0.25, 0.5, 1, 0.5)
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_bvrmc")
+theme_override_styles/read_only = SubResource("StyleBoxFlat_36f32")
+theme_override_styles/focus = SubResource("StyleBoxFlat_lkxw3")
+placeholder_text = "Nombre del Producto"
+script = ExtResource("14_8sq1i")
+css_anchor = 7
+css_position_unit = 1
+css_size = Vector2(100, 125)
+css_width_unit = 1
+css_text_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+css_font_size = 26
+css_placeholder = "Nombre del Producto"
+metadata/_custom_type_script = "uid://bm2fkq62p4pni"
+
+[node name="Categoria" type="Control" parent="ScrollContainerCSS/ControlCSS/Form" unique_id=391298617]
+anchors_preset = 0
+offset_left = 48.96
+offset_top = 495.0
+offset_right = 881.27997
+offset_bottom = 640.0
+script = ExtResource("1_pkkih")
+css_position = Vector2(5, 44)
+position_unit = 1
+css_size = Vector2(85, 145)
+width_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="LabelCSS" type="Label" parent="ScrollContainerCSS/ControlCSS/Form/Categoria" unique_id=971796164]
+layout_mode = 0
+offset_right = 156.0
+offset_bottom = 41.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_fonts/font = SubResource("SystemFont_pq183")
+theme_override_font_sizes/font_size = 36
+text = "Categoria"
+vertical_alignment = 1
+script = ExtResource("9_yppni")
+position_unit = 1
+font_size_css = 36
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="CategoriaTxt" type="LineEdit" parent="ScrollContainerCSS/ControlCSS/Form/Categoria" unique_id=1236248496]
+unique_name_in_owner = true
+layout_mode = 0
+offset_top = 70.0
+offset_right = 832.31995
+offset_bottom = 145.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_placeholder_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_colors/selection_color = Color(0.25, 0.5, 1, 0.5)
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_8sq1i")
+theme_override_styles/read_only = SubResource("StyleBoxFlat_72kby")
+theme_override_styles/focus = SubResource("StyleBoxFlat_xg31y")
+placeholder_text = "Ej: Muñecos, Juegos, Peluches..."
+script = ExtResource("14_8sq1i")
+css_anchor = 7
+css_position_unit = 1
+css_size = Vector2(100, 75)
+css_width_unit = 1
+css_text_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+css_font_size = 26
+css_placeholder = "Ej: Muñecos, Juegos, Peluches..."
+metadata/_custom_type_script = "uid://bm2fkq62p4pni"
+
+[node name="Precio" type="Control" parent="ScrollContainerCSS/ControlCSS/Form" unique_id=501260553]
+anchors_preset = 0
+offset_left = 48.96
+offset_top = 663.75
+offset_right = 881.27997
+offset_bottom = 808.75
+script = ExtResource("1_pkkih")
+css_position = Vector2(5, 59)
+position_unit = 1
+css_size = Vector2(85, 145)
+width_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="LabelCSS" type="Label" parent="ScrollContainerCSS/ControlCSS/Form/Precio" unique_id=198791186]
+layout_mode = 0
+offset_right = 102.0
+offset_bottom = 41.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_fonts/font = SubResource("SystemFont_pq183")
+theme_override_font_sizes/font_size = 36
+text = "Precio"
+vertical_alignment = 1
+script = ExtResource("9_yppni")
+position_unit = 1
+font_size_css = 36
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="PrecioTxt" type="LineEdit" parent="ScrollContainerCSS/ControlCSS/Form/Precio" unique_id=2098187413]
+unique_name_in_owner = true
+layout_mode = 0
+offset_top = 70.0
+offset_right = 832.31995
+offset_bottom = 145.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_placeholder_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_colors/selection_color = Color(0.25, 0.5, 1, 0.5)
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_p0aih")
+theme_override_styles/read_only = SubResource("StyleBoxFlat_yppni")
+theme_override_styles/focus = SubResource("StyleBoxFlat_8j4y6")
+placeholder_text = "$0"
+script = SubResource("GDScript_bksmu")
+css_anchor = 7
+css_size = Vector2(100, 75)
+css_width_unit = 1
+css_text_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+css_font_size = 26
+css_placeholder = "$0"
+metadata/_custom_type_script = "uid://bm2fkq62p4pni"
+
+[node name="Stock" type="Control" parent="ScrollContainerCSS/ControlCSS/Form" unique_id=1986405130]
+anchors_preset = 0
+offset_left = 48.96
+offset_top = 826.0875
+offset_right = 881.27997
+offset_bottom = 971.0875
+script = ExtResource("1_pkkih")
+css_position = Vector2(5, 73.43)
+position_unit = 1
+css_size = Vector2(85, 145)
+width_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="LabelCSS" type="Label" parent="ScrollContainerCSS/ControlCSS/Form/Stock" unique_id=896237117]
+layout_mode = 0
+offset_right = 100.0
+offset_bottom = 41.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_fonts/font = SubResource("SystemFont_pq183")
+theme_override_font_sizes/font_size = 36
+text = "Stock"
+vertical_alignment = 1
+script = ExtResource("9_yppni")
+position_unit = 1
+font_size_css = 36
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="StockTxt" type="LineEdit" parent="ScrollContainerCSS/ControlCSS/Form/Stock" unique_id=107937439]
+unique_name_in_owner = true
+layout_mode = 0
+offset_top = 70.0
+offset_right = 832.31995
+offset_bottom = 145.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_placeholder_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_colors/selection_color = Color(0.25, 0.5, 1, 0.5)
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_hovpl")
+theme_override_styles/read_only = SubResource("StyleBoxFlat_okddm")
+theme_override_styles/focus = SubResource("StyleBoxFlat_w36i7")
+placeholder_text = "Cantidad disponible"
+script = SubResource("GDScript_psaui")
+css_anchor = 7
+css_size = Vector2(100, 75)
+css_width_unit = 1
+metadata/_custom_type_script = "uid://bm2fkq62p4pni"
+
+[node name="Barcode" type="Control" parent="ScrollContainerCSS/ControlCSS/Form" unique_id=902783404]
+anchors_preset = 0
+offset_left = 48.96
+offset_top = 997.9875
+offset_right = 881.27997
+offset_bottom = 1142.9875
+script = ExtResource("1_pkkih")
+css_position = Vector2(5, 88.71)
+position_unit = 1
+css_size = Vector2(85, 145)
+width_unit = 1
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="LabelCSS" type="Label" parent="ScrollContainerCSS/ControlCSS/Form/Barcode" unique_id=788448575]
+layout_mode = 0
+offset_right = 276.0
+offset_bottom = 41.0
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_fonts/font = SubResource("SystemFont_pq183")
+theme_override_font_sizes/font_size = 36
+text = "Codigo de barras"
+vertical_alignment = 1
+script = ExtResource("9_yppni")
+position_unit = 1
+font_size_css = 36
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="BarcodeTxt" type="LineEdit" parent="ScrollContainerCSS/ControlCSS/Form/Barcode" unique_id=1427300163]
+unique_name_in_owner = true
+layout_mode = 0
+offset_top = 70.00006
+offset_right = 832.31995
+offset_bottom = 145.00006
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_colors/font_placeholder_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_colors/selection_color = Color(0.25, 0.5, 1, 0.5)
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("StyleBoxFlat_vjkwd")
+theme_override_styles/read_only = SubResource("StyleBoxFlat_wivns")
+theme_override_styles/focus = SubResource("StyleBoxFlat_1jmu4")
+placeholder_text = "Inserta el codigo de barras"
+script = SubResource("GDScript_psaui")
+css_anchor = 7
+css_size = Vector2(100, 75)
+css_width_unit = 1
+css_placeholder = "Inserta el codigo de barras"
+metadata/_custom_type_script = "uid://bm2fkq62p4pni"
+
+[node name="AddProductBtn" type="Button" parent="ScrollContainerCSS/ControlCSS/Form" unique_id=937528321]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 352.09998
+offset_top = 1207.5
+offset_right = 627.1
+offset_bottom = 1282.5
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_disabled_color = Color(0.74509805, 0.74509805, 0.74509805, 1)
+theme_override_colors/font_outline_color = Color(1, 1, 1, 1)
+theme_override_constants/outline_size = 1
+theme_override_fonts/font = SubResource("SystemFont_gke3t")
+theme_override_font_sizes/font_size = 26
+theme_override_styles/normal = SubResource("StyleBoxFlat_0135m")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_w1q0p")
+theme_override_styles/hover = SubResource("StyleBoxFlat_t4y3q")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_gynaf")
+theme_override_styles/focus = SubResource("StyleBoxFlat_wttuu")
+text = "Guardar Producto"
+script = ExtResource("4_lkxw3")
+screen_anchor = 7
+css_position = Vector2(0, -14)
+position_unit = 1
+css_size = Vector2(275, 75)
+font_size_css = 26
+background_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+hover_color_css = Color(0.94509804, 0.5176471, 0.6156863, 1)
+pressed_color_css = Color(0.7292472, 0.21761918, 0.37449932, 1)
+metadata/_custom_type_script = "uid://bcan6eune6gw3"
+
+[node name="ErrorTxt" type="Label" parent="." unique_id=1931700997]
+unique_name_in_owner = true
+visible = false
+modulate = Color(1, 1, 1, 0)
+layout_mode = 0
+offset_left = 491.5
+offset_top = 309.0
+offset_right = 660.5
+offset_bottom = 339.0
+theme_override_colors/font_color = Color(1, 0.20392157, 0.2901961, 1)
+theme_override_font_sizes/font_size = 16
+text = "El error va aca boludo"
+horizontal_alignment = 1
+vertical_alignment = 1
+script = ExtResource("9_yppni")
+screen_anchor = 4
+text_align_css = 1
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="PanelCSS" type="Panel" parent="ErrorTxt" unique_id=378681862]
+show_behind_parent = true
+layout_mode = 0
+offset_left = -8.449997
+offset_right = 177.45
+offset_bottom = 33.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_8esna")
+script = ExtResource("2_fhnme")
+screen_anchor = 1
+css_size = Vector2(110, 110)
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="ErrorTxt" unique_id=1097761601]
+libraries/ = SubResource("AnimationLibrary_u7vrm")
+
+[node name="LoadingScreen" type="Panel" parent="." unique_id=1497456806]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_right = 1152.0
+offset_bottom = 648.0
+script = ExtResource("2_fhnme")
+width_unit = 1
+height_unit = 1
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="LoadingCircle" type="TextureRect" parent="LoadingScreen" unique_id=795460225]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 526.0
+offset_top = 274.0
+offset_right = 626.0
+offset_bottom = 374.0
+pivot_offset_ratio = Vector2(0.5, 0.5)
+texture = ExtResource("7_5siro")
+expand_mode = 1
+stretch_mode = 5
+script = ExtResource("8_dts3p")
+screen_anchor = 4
+object_fit = 5
+metadata/_custom_type_script = "uid://e0687jlh8o6u"
+
+[node name="LoadingCircleAnim" type="AnimationPlayer" parent="LoadingScreen/LoadingCircle" unique_id=999992663]
+unique_name_in_owner = true
+libraries/ = SubResource("AnimationLibrary_jhiqk")
+
+[connection signal="text_changed" from="ScrollContainerCSS/ControlCSS/Form/Precio/PrecioTxt" to="ScrollContainerCSS/ControlCSS/Form/Precio/PrecioTxt" method="_on_text_changed"]
+[connection signal="text_changed" from="ScrollContainerCSS/ControlCSS/Form/Stock/StockTxt" to="ScrollContainerCSS/ControlCSS/Form/Stock/StockTxt" method="_on_text_changed"]
+[connection signal="text_changed" from="ScrollContainerCSS/ControlCSS/Form/Barcode/BarcodeTxt" to="ScrollContainerCSS/ControlCSS/Form/Barcode/BarcodeTxt" method="_on_text_changed"]

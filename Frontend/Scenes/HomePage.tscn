@@ -26,6 +26,8 @@ extends ScrollContainerCSS
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
 	super._ready()
+	if Engine.is_editor_hint():
+		return
 	Page.visible = false
 	LoadingCircle.visible = true
 	LoadingCircleAnim.play(\"rotate\")
@@ -174,6 +176,7 @@ bg_color = Color(1, 0.99215686, 0.972549, 1)
 
 [sub_resource type="SystemFont" id="SystemFont_0bcne"]
 font_names = PackedStringArray("Sans-Serif")
+subpixel_positioning = 0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_h4cya"]
 bg_color = Color(0.9882353, 0.94509804, 0.98039216, 1)
@@ -235,6 +238,7 @@ _data = {
 
 [sub_resource type="SystemFont" id="SystemFont_257lx"]
 font_names = PackedStringArray("Sans-Serif")
+subpixel_positioning = 0
 
 [node name="HomePage" type="ScrollContainer" unique_id=2088393241]
 offset_right = 1152.0
@@ -299,7 +303,7 @@ unique_name_in_owner = true
 layout_mode = 0
 offset_left = 645.12
 offset_top = 186.75
-offset_right = 800.12
+offset_right = 799.12
 offset_bottom = 216.75
 theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
 theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
@@ -316,13 +320,12 @@ metadata/_custom_type_script = "uid://j0wxshqcovmo"
 
 [node name="TextureRectCSS" type="TextureRect" parent="ControlCSS/Page/DateTxt" unique_id=938543343]
 layout_mode = 0
-offset_left = 163.0
+offset_left = 162.0
 offset_top = -10.0
-offset_right = 213.0
+offset_right = 212.0
 offset_bottom = 40.0
 texture = ExtResource("5_257lx")
 expand_mode = 1
-stretch_mode = 5
 script = ExtResource("5_bk6ph")
 screen_anchor = 5
 css_position = Vector2(-58, 0)

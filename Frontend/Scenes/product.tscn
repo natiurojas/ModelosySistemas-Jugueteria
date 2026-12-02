@@ -1,0 +1,232 @@
+[gd_scene format=3 uid="uid://btymdvwmotuwn"]
+
+[ext_resource type="Script" uid="uid://cq71cporo46lc" path="res://CSS/PanelCSS.gd" id="2_57sec"]
+[ext_resource type="Script" uid="uid://cbge0w1yn4o1h" path="res://CSS/HBoxContainerCSS.gd" id="3_dx6fe"]
+[ext_resource type="Script" uid="uid://b506vcpmc8ksg" path="res://CSS/HSeparatorCSS.gd" id="4_57sec"]
+[ext_resource type="Script" uid="uid://c5ty42x7mb6np" path="res://CSS/RichTextLabelCSS.gd" id="4_x78d8"]
+[ext_resource type="Script" uid="uid://j0wxshqcovmo" path="res://CSS/LabelCSS.gd" id="4_yfvbn"]
+[ext_resource type="Texture2D" uid="uid://bbqa7316l350u" path="res://Assets/ic_edit.png" id="6_x78d8"]
+[ext_resource type="Script" uid="uid://cq0hteqdr1fh4" path="res://CSS/TextureButtonCSS.gd" id="7_vmc35"]
+[ext_resource type="Texture2D" uid="uid://dsul64jpa602" path="res://Assets/ic_delete.png" id="8_hn5xa"]
+
+[sub_resource type="GDScript" id="GDScript_eef4s"]
+script/source = "@tool
+extends ControlCSS
+signal edit(product: ControlCSS)
+signal delete(product: ControlCSS)
+
+@onready var NombreTxt: RichTextLabelCSS = %NombreTxt
+@onready var CategoriaTxt: RichTextLabelCSS = %CategoriaTxt
+@onready var PrecioTxt: RichTextLabelCSS = %PrecioTxt
+@onready var StockTxt: LabelCSS = %StockTxt
+@onready var EditBtn: TextureButtonCSS = %EditBtn
+@onready var DeleteBtn: TextureButtonCSS = %DeleteBtn
+
+var product_id: int = 1
+
+func _on_edit_btn_pressed() -> void:
+	edit.emit(self)
+
+func _on_delete_btn_pressed() -> void:
+	delete.emit()
+"
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_e778l"]
+bg_color = Color(1, 0.9882353, 0.9529412, 1)
+
+[node name="Product" type="Control" unique_id=1762393043]
+custom_minimum_size = Vector2(900, 75)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 900.0
+offset_bottom = 75.0
+script = SubResource("GDScript_eef4s")
+css_size = Vector2(900, 75)
+css_min_size = Vector2(900, 75)
+css_max_size = Vector2(900, -1)
+metadata/_custom_type_script = "uid://dtowbocmj476p"
+
+[node name="PanelCSS" type="Panel" parent="." unique_id=460295030]
+custom_minimum_size = Vector2(900, 0)
+layout_mode = 0
+offset_right = 900.0
+offset_bottom = 75.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_e778l")
+script = ExtResource("2_57sec")
+css_size = Vector2(900, 100)
+height_unit = 1
+css_min_size = Vector2(900, 0)
+css_max_size = Vector2(900, -1)
+metadata/_custom_type_script = "uid://cq71cporo46lc"
+
+[node name="HBoxContainerCSS" type="HBoxContainer" parent="." unique_id=1773287759]
+custom_minimum_size = Vector2(900, 0)
+layout_mode = 0
+offset_right = 900.0
+offset_bottom = 75.0
+script = ExtResource("3_dx6fe")
+width_unit = 1
+height_unit = 1
+css_min_size = Vector2(900, 0)
+css_max_size = Vector2(900, -1)
+metadata/_custom_type_script = "uid://cbge0w1yn4o1h"
+
+[node name="HSeparator" type="HSeparator" parent="HBoxContainerCSS" unique_id=125722300]
+modulate = Color(1, 1, 1, 0)
+custom_minimum_size = Vector2(45, 0)
+layout_mode = 2
+script = ExtResource("4_57sec")
+css_min_size = Vector2(5, 0)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://b506vcpmc8ksg"
+
+[node name="NombreTxt" type="RichTextLabel" parent="HBoxContainerCSS" unique_id=248077079]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(218, 75)
+custom_maximum_size = Vector2(218, -1)
+clip_contents = false
+layout_mode = 2
+theme_override_colors/default_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/normal_font_size = 20
+bbcode_enabled = true
+text = "Osito de peluche"
+scroll_active = false
+autowrap_mode = 2
+vertical_alignment = 1
+script = ExtResource("4_x78d8")
+css_min_size = Vector2(20, 0)
+css_max_size = Vector2(20, -1)
+min_width_unit = 1
+max_width_unit = 1
+font_size_css = 20
+wrap_text_css = true
+metadata/_custom_type_script = "uid://c5ty42x7mb6np"
+
+[node name="HSeparator2" type="HSeparator" parent="HBoxContainerCSS" unique_id=1420013801]
+modulate = Color(1, 1, 1, 0)
+custom_minimum_size = Vector2(18, 0)
+layout_mode = 2
+script = ExtResource("4_57sec")
+css_min_size = Vector2(2, 0)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://b506vcpmc8ksg"
+
+[node name="CategoriaTxt" type="RichTextLabel" parent="HBoxContainerCSS" unique_id=1812442004]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 75)
+custom_maximum_size = Vector2(140, -1)
+clip_contents = false
+layout_mode = 2
+theme_override_colors/default_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_font_sizes/normal_font_size = 20
+bbcode_enabled = true
+text = "Peluche"
+scroll_active = false
+autowrap_mode = 2
+vertical_alignment = 1
+script = ExtResource("4_x78d8")
+css_min_size = Vector2(20, 0)
+css_max_size = Vector2(20, -1)
+min_width_unit = 1
+max_width_unit = 1
+font_size_css = 20
+wrap_text_css = true
+metadata/_custom_type_script = "uid://c5ty42x7mb6np"
+
+[node name="HSeparator3" type="HSeparator" parent="HBoxContainerCSS" unique_id=318145690]
+modulate = Color(1, 1, 1, 0)
+custom_minimum_size = Vector2(27, 0)
+layout_mode = 2
+script = ExtResource("4_57sec")
+css_min_size = Vector2(3, 0)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://b506vcpmc8ksg"
+
+[node name="PrecioTxt" type="RichTextLabel" parent="HBoxContainerCSS" unique_id=2025002053]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 75)
+custom_maximum_size = Vector2(140, -1)
+clip_contents = false
+layout_mode = 2
+theme_override_colors/default_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_colors/font_outline_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_font_sizes/normal_font_size = 20
+bbcode_enabled = true
+text = "$10012423112"
+scroll_active = false
+autowrap_mode = 2
+vertical_alignment = 1
+script = ExtResource("4_x78d8")
+css_min_size = Vector2(20, 0)
+css_max_size = Vector2(20, -1)
+min_width_unit = 1
+max_width_unit = 1
+font_size_css = 20
+wrap_text_css = true
+metadata/_custom_type_script = "uid://c5ty42x7mb6np"
+
+[node name="HSeparator4" type="HSeparator" parent="HBoxContainerCSS" unique_id=480500661]
+modulate = Color(1, 1, 1, 0)
+custom_minimum_size = Vector2(45, 0)
+layout_mode = 2
+script = ExtResource("4_57sec")
+css_min_size = Vector2(5, 0)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://b506vcpmc8ksg"
+
+[node name="StockTxt" type="Label" parent="HBoxContainerCSS" unique_id=1368210008]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.15294118, 0.20392157, 0.2901961, 1)
+theme_override_font_sizes/font_size = 27
+text = "25"
+vertical_alignment = 1
+script = ExtResource("4_yfvbn")
+css_size = Vector2(0, 30)
+css_min_size = Vector2(5, 0)
+min_width_unit = 1
+font_size_css = 27
+metadata/_custom_type_script = "uid://j0wxshqcovmo"
+
+[node name="HSeparator5" type="HSeparator" parent="HBoxContainerCSS" unique_id=1258387626]
+modulate = Color(1, 1, 1, 0)
+custom_minimum_size = Vector2(45, 0)
+layout_mode = 2
+script = ExtResource("4_57sec")
+css_min_size = Vector2(5, 0)
+min_width_unit = 1
+metadata/_custom_type_script = "uid://b506vcpmc8ksg"
+
+[node name="EditBtn" type="TextureButton" parent="HBoxContainerCSS" unique_id=2122231117]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
+layout_mode = 2
+texture_normal = ExtResource("6_x78d8")
+texture_pressed = ExtResource("6_x78d8")
+texture_hover = ExtResource("6_x78d8")
+ignore_texture_size = true
+stretch_mode = 5
+script = ExtResource("7_vmc35")
+css_size = Vector2(60, 80)
+css_min_size = Vector2(60, 0)
+metadata/_custom_type_script = "uid://cq0hteqdr1fh4"
+
+[node name="DeleteBtn" type="TextureButton" parent="HBoxContainerCSS" unique_id=1867666348]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 0)
+layout_mode = 2
+texture_normal = ExtResource("8_hn5xa")
+texture_pressed = ExtResource("8_hn5xa")
+texture_hover = ExtResource("8_hn5xa")
+ignore_texture_size = true
+stretch_mode = 5
+script = ExtResource("7_vmc35")
+css_size = Vector2(58, 80)
+css_min_size = Vector2(60, 0)
+metadata/_custom_type_script = "uid://cq0hteqdr1fh4"
+
+[connection signal="pressed" from="HBoxContainerCSS/EditBtn" to="." method="_on_edit_btn_pressed"]
+[connection signal="pressed" from="HBoxContainerCSS/DeleteBtn" to="." method="_on_delete_btn_pressed"]
