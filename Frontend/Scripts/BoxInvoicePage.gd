@@ -89,6 +89,9 @@ func _build_ui() -> void:
 	var title := _label("Facturación · %s" % str(session.get("caja_nombre", "Caja")), 29, NAVY)
 	heading.add_child(title)
 	heading.add_child(_label(str(session.get("sucursal", "")), 14, MUTED))
+	var home_button := _button("Volver al inicio", NAVY)
+	home_button.pressed.connect(_return_to_admin_home)
+	header.add_child(home_button)
 	var credit_button := _button("Anular venta", NAVY)
 	credit_button.pressed.connect(_show_credit_dialog)
 	header.add_child(credit_button)
@@ -178,6 +181,12 @@ func _build_ui() -> void:
 	var finish := _button("Finalizar factura", GREEN)
 	finish.pressed.connect(_finish_invoice)
 	footer.add_child(finish)
+
+func _return_to_admin_home() -> void:
+	# No se cierra la caja ni se borra box_session: la sesión sigue activa en backend.
+	var home = load("res://Scenes/Home.tscn").instantiate()
+	home.current_screen = "admin"
+	get_tree().change_scene_to_node(home)
 
 func _build_payment_panel(page: VBoxContainer) -> void:
 	var panel := PanelContainer.new()
@@ -315,6 +324,15 @@ func _search_products(_submitted: String = "") -> void:
 func _add_product(product: Dictionary) -> void:
 	var product_id := int(product.get("id", 0))
 	if product_id <= 0: return
+	# El backend ya conserva costo y porcentajes; el POS calcula el mismo precio
+	# final al agregarlo para que el importe de la factura sea transparente.
+	var cost := float(product.get("precio_costo", 0))
+	var profit := float(product.get("ganancia_porcentual", 0))
+	var vat := float(product.get("iva", 0))
+	if cost > 0:
+		product["precio"] = snappedf(cost * (1.0 + profit / 100.0) * (1.0 + vat / 100.0), 0.01)
+	else:
+		product["precio"] = float(product.get("precio", product.get("precio_final", 0)))
 	if cart.has(product_id):
 		cart[product_id]["quantity"] = int(cart[product_id].get("quantity", 1)) + 1
 	else:

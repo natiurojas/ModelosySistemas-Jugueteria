@@ -293,3 +293,46 @@ def emitir_nota_credito(request, caja_id, factura_id):
         )
         note_id = cur.lastrowid
     return Response({"id": int(note_id), "factura_id": int(factura_id), "monto": float(invoice[1]), "motivo": reason, "estado": "emitida"}, status=201)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def listar_achiques_caja(request, caja_id):
+    """Lista los retiros/achiques asociados a una caja para el panel de administración."""
+    role = getattr(getattr(request.user, "perfil_sistema", None), "rol", "")
+    if not (request.user.is_staff or request.user.is_superuser or role in ("administrador", "gerente")):
+        return Response({"detail": "No tenés permisos para consultar los achiques."}, status=403)
+    with connection.cursor() as cur:
+        cur.execute("""CREATE TABLE IF NOT EXISTS pos_achiques (
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            sesion_id BIGINT NOT NULL,
+            caja_id INT NOT NULL,
+            usuario_id INT NOT NULL,
+            monto DECIMAL(12,2) NOT NULL,
+            motivo VARCHAR(255) NOT NULL,
+            fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_pos_achique_sesion(sesion_id),
+            INDEX idx_pos_achique_caja(caja_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
+        cur.execute("SELECT id FROM cajas WHERE id=%s", [caja_id])
+        if not cur.fetchone():
+            return Response({"detail": "Caja no encontrada."}, status=404)
+        cur.execute("""
+            SELECT a.id, a.sesion_id, a.usuario_id, COALESCE(u.nombre, u.usuario, 'Usuario'),
+                   a.monto, a.motivo, a.fecha
+            FROM pos_achiques a
+            LEFT JOIN usuarios u ON u.id=a.usuario_id
+            WHERE a.caja_id=%s
+            ORDER BY a.fecha DESC, a.id DESC
+            LIMIT 500
+        """, [caja_id])
+        rows = cur.fetchall()
+    return Response([
+        {
+            "id": int(row[0]), "sesion_id": int(row[1]), "usuario_id": int(row[2]),
+            "usuario": row[3] or "Usuario", "monto": float(row[4] or 0),
+            "motivo": row[5] or "",
+            "fecha": row[6].isoformat(sep=" ") if row[6] else ""
+        }
+        for row in rows
+    ])

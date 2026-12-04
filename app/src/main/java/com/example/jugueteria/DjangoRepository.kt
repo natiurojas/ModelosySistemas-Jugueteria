@@ -38,7 +38,11 @@ class DjangoRepository(private val activity: ComponentActivity) {
     }
     fun createUserDocument(onFinish: (Boolean, Exception?) -> Unit) = onFinish(true, null)
 
-    private fun mapProduct(p: ApiProduct) = Product(p.id.toString(), "", p.nombre, p.descripcion, p.categoria ?: "", p.precio, p.stock)
+    private fun mapProduct(p: ApiProduct) = Product(
+        p.id.toString(), "", p.nombre, p.descripcion, p.categoria ?: "",
+        p.precio, p.stock, p.codigo_barra ?: "", p.precio_costo,
+        p.ganancia_porcentual, p.iva
+    )
 
     companion object {
         /** Las pantallas piden páginas chicas en vez de todo el catálogo. */
@@ -100,16 +104,34 @@ class DjangoRepository(private val activity: ComponentActivity) {
         })
     }
     fun addProduct(product: Product, onFinish: (Boolean, Exception?) -> Unit) {
-        val body = mapOf("descripcion" to product.name, "precio_final" to product.price, "stock" to product.stock, "familia" to product.category, "activo" to 1)
+        val body = mapOf(
+            "descripcion" to product.name,
+            "precio_costo" to product.costPrice,
+            "ganancia_porcentual" to product.profitPercent,
+            "iva" to product.vatPercent,
+            "stock" to product.stock,
+            "familia" to product.category,
+            "codigo_barra" to product.barcode
+        )
         ApiClient.api.createProduct(authHeader(), body).enqueue(object : Callback<ApiProduct> {
-            override fun onResponse(call: Call<ApiProduct>, response: Response<ApiProduct>) = onFinish(response.isSuccessful, if (response.isSuccessful) null else Exception("Error creando producto (${response.code()})"))
+            override fun onResponse(call: Call<ApiProduct>, response: Response<ApiProduct>) =
+                onFinish(response.isSuccessful, if (response.isSuccessful) null else Exception("Error creando producto (${response.code()})"))
             override fun onFailure(call: Call<ApiProduct>, t: Throwable) = onFinish(false, Exception(t.message ?: "Error de conexión"))
         })
     }
     fun updateProduct(productId: String, product: Product, onFinish: (Boolean, Exception?) -> Unit) {
-        val body = mapOf("descripcion" to product.name, "precio_final" to product.price, "stock" to product.stock, "familia" to product.category)
+        val body = mapOf(
+            "descripcion" to product.name,
+            "precio_costo" to product.costPrice,
+            "ganancia_porcentual" to product.profitPercent,
+            "iva" to product.vatPercent,
+            "stock" to product.stock,
+            "familia" to product.category,
+            "codigo_barra" to product.barcode
+        )
         ApiClient.api.updateProduct(authHeader(), productId, body).enqueue(object : Callback<ApiProduct> {
-            override fun onResponse(call: Call<ApiProduct>, response: Response<ApiProduct>) = onFinish(response.isSuccessful, if (response.isSuccessful) null else Exception("Error actualizando producto (${response.code()})"))
+            override fun onResponse(call: Call<ApiProduct>, response: Response<ApiProduct>) =
+                onFinish(response.isSuccessful, if (response.isSuccessful) null else Exception("Error actualizando producto (${response.code()})"))
             override fun onFailure(call: Call<ApiProduct>, t: Throwable) = onFinish(false, Exception(t.message ?: "Error de conexión"))
         })
     }

@@ -153,6 +153,8 @@ func cerrar_caja_con_arqueo(caja_id: int, sesion_id: int, efectivo_declarado: fl
 	return await post("/api/cajero/cajas/%d/cerrar-arqueo/" % caja_id, {"sesion_id": sesion_id, "efectivo_declarado": efectivo_declarado})
 func get_informes_cierre_caja(caja_id: int) -> Dictionary:
 	return await get_endpoint("/api/cajero/cajas/%d/informes-cierre/" % caja_id)
+func get_achiques_caja(caja_id: int) -> Dictionary:
+	return await get_endpoint("/api/admin/cajas/%d/achiques/" % caja_id)
 func emitir_nota_credito_cajero(caja_id: int, factura_id: int, sesion_id: int, motivo: String) -> Dictionary:
 	return await post("/api/cajero/cajas/%d/ventas/%d/nota-credito/" % [caja_id, factura_id], {"sesion_id": sesion_id, "motivo": motivo})
 

@@ -18,6 +18,17 @@ object ApiClient {
         context.getSharedPreferences("jugueteria", Context.MODE_PRIVATE).edit().putString("backend_host", clean).apply()
         retrofit = null
     }
+    fun configureFromUrl(context: Context, url: String) {
+        val clean = url.trim().trimEnd('/')
+        require(clean.startsWith("http://") || clean.startsWith("https://")) {
+            "La dirección del backend debe comenzar con http:// o https://"
+        }
+        baseUrl = "$clean/"
+        val host = clean.removePrefix("http://").removePrefix("https://")
+        context.getSharedPreferences("jugueteria", Context.MODE_PRIVATE)
+            .edit().putString("backend_host", host).apply()
+        retrofit = null
+    }
     fun restore(context: Context) {
         val host = context.getSharedPreferences("jugueteria", Context.MODE_PRIVATE).getString("backend_host", null)
         if (!host.isNullOrBlank()) baseUrl = "http://${host.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')}/"
@@ -31,7 +42,18 @@ object ApiClient {
 
 data class ApiLoginRequest(val email: String, val password: String)
 data class ApiLoginResponse(val token: String? = null, val usuario: String? = null, val role: String? = null, val error: String? = null)
-data class ApiProduct(val id: Int, val nombre: String, val descripcion: String = "", val precio: Double, val stock: Int, val codigo_barras: String? = null, val categoria: String? = null)
+data class ApiProduct(
+    val id: Int,
+    val nombre: String,
+    val descripcion: String = "",
+    val precio: Double,
+    val stock: Int,
+    val codigo_barra: String? = null,
+    val categoria: String? = null,
+    val precio_costo: Double = 0.0,
+    val ganancia_porcentual: Double = 0.0,
+    val iva: Double = 0.0
+)
 data class ApiMessage(val detail: String? = null, val error: String? = null, val id: Int? = null, val mensaje: String? = null)
 data class ApiSaleItem(val productId: Int, val quantity: Int, val unitPrice: Double)
 data class ApiSaleRequest(val items: List<ApiSaleItem>, val total: Double, val usuario: String? = null)
@@ -65,6 +87,14 @@ interface JugueteriaApi {
         @Query("mes") month: String? = null,
         @Query("anio") year: String? = null
     ): Call<List<ApiSaleResponse>>
+    // Envío de códigos escaneados al POS Godot. @Url permite usar la ruta/token
+    // incluidos en el QR de vinculación.
+    @POST
+    fun sendScannerBarcode(
+        @Url url: String,
+        @Header("Authorization") token: String,
+        @Body body: Map<String, String>
+    ): Call<ApiMessage>
     @GET("api/ventas/{id}/") fun sale(@Header("Authorization") token: String, @Path("id") id: String): Call<ApiSaleResponse>
     @POST("api/productos/") fun createProduct(@Header("Authorization") token: String, @Body body: Map<String, @JvmSuppressWildcards Any>): Call<ApiProduct>
     @PATCH("api/productos/{id}/") fun updateProduct(@Header("Authorization") token: String, @Path("id") id: String, @Body body: Map<String, @JvmSuppressWildcards Any>): Call<ApiProduct>

@@ -221,6 +221,10 @@ func _add_record_card(item: Dictionary) -> void:
 		reports.custom_minimum_size.y = 42
 		reports.pressed.connect(_show_cashbox_closing_reports.bind(id, _record_title(item)))
 		outer.add_child(reports)
+		var achiques := _make_button("Ver achiques de esta caja")
+		achiques.custom_minimum_size.y = 42
+		achiques.pressed.connect(_show_cashbox_achiques.bind(id, _record_title(item)))
+		outer.add_child(achiques)
 
 func _show_cashbox_closing_reports(cashbox_id: int, cashbox_title: String) -> void:
 	var dialog := AcceptDialog.new()
@@ -276,6 +280,48 @@ func _show_cashbox_closing_reports(cashbox_id: int, cashbox_title: String) -> vo
 "
 	dialog.dialog_text = lines
 
+
+
+func _show_cashbox_achiques(cashbox_id: int, cashbox_title: String) -> void:
+	var dialog := AcceptDialog.new()
+	dialog.title = "Achiques · " + cashbox_title
+	dialog.ok_button_text = "Cerrar"
+	dialog.dialog_text = "Consultando achiques..."
+	dialog.min_size = Vector2i(650, 520)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(700, 560))
+	var response: Dictionary = await BackendClient.get_achiques_caja(cashbox_id)
+	if not is_instance_valid(dialog):
+		return
+	if not response.get("ok", false):
+		dialog.dialog_text = _error_text(response, "No se pudieron cargar los achiques.")
+		return
+	var records: Variant = response.get("data", [])
+	if records is Dictionary and records.has("results"):
+		records = records.get("results", [])
+	if not records is Array:
+		dialog.dialog_text = "El servidor devolvió un formato inesperado."
+		return
+	if records.is_empty():
+		dialog.dialog_text = "Esta caja no tiene achiques registrados."
+		return
+	var lines := "Achiques registrados: %d\\n\\n" % records.size()
+	var total := 0.0
+	for record: Variant in records:
+		if not record is Dictionary:
+			continue
+		var amount := float(record.get("monto", 0))
+		total += amount
+		lines += "ACHIQUE #%s · SESIÓN #%s\\n" % [str(record.get("id", "—")), str(record.get("sesion_id", "—"))]
+		lines += "Fecha: %s\\nUsuario: %s\\nMonto: $ %s\\nMotivo: %s\\n" % [
+			str(record.get("fecha", "No disponible")),
+			str(record.get("usuario", "Usuario")),
+			_money_text(amount),
+			str(record.get("motivo", "Sin motivo"))
+		]
+		lines += "────────────────────────────\\n\\n"
+	lines += "TOTAL RETIRADO: $ %s" % _money_text(total)
+	dialog.dialog_text = lines
 func _money_text(value: Variant) -> String:
 	return "%.2f" % float(value)
 

@@ -76,3 +76,31 @@ El módulo Gerente se abre al iniciar sesión con un usuario cuyo perfil Django 
 Los informes de históricos admiten `desde` y `hasta` con formato `AAAA-MM-DD`. Los endpoints requieren `Authorization: Token <token>` y el rol `gerente` o `administrador`. Las fechas de los informes y las validaciones horarias se interpretan en `America/Argentina/Buenos_Aires`. Las ventas nuevas respetan el horario de la caja asignada al usuario y la hora límite de ventas configurada para su sucursal.
 
 Después de actualizar el proyecto, ejecutar `python manage.py migrate` para crear las tablas `caja_horarios` y `gerente_configuracion`.
+
+
+## Productos: código de barras, costo, ganancia e IVA
+
+El alta/edición móvil usa `AddEditProductActivity` y el endpoint `POST/PATCH /api/productos/`.
+
+- `codigo_barra`: opcional en el formulario. Se puede escanear con CameraX + ML Kit o ingresar manualmente.
+- Si no se informa un código, Django genera `999` + el ID del producto con relleno a 10 dígitos (`zfill(10`). Por ejemplo, ID 123 → `9990000000123`.
+- El código debe ser único; un código ya utilizado devuelve HTTP 409.
+- `precio_costo`: precio de ingreso.
+- `ganancia_porcentual`: margen comercial, por defecto 10.
+- `iva`: porcentaje de IVA, por defecto 21.
+- `precio_final` se calcula como `precio_costo × (1 + ganancia_porcentual/100) × (1 + iva/100)`, redondeado a 2 decimales. Ejemplo: costo 1000, ganancia 10%, IVA 21% → precio final 1331,00.
+
+El dump SQL original ya define las columnas `precio_costo`, `ganancia_porcentual`, `iva`, `precio_final` y `codigo_barra` en `productos`. Si se usa una base distinta o un esquema antiguo, verificar que esas columnas existan antes de usar la nueva API.
+
+## Informes administrativos y achiques por caja
+
+- `GET /api/gerente/reportes/?tipo=recaudacion&fecha=YYYY-MM-DD`: total recaudado y cantidad de ventas del día.
+- `GET /api/gerente/reportes/?tipo=ganancia&fecha=YYYY-MM-DD`: ganancia estimada del día (subtotal de líneas menos costo de los productos).
+- `GET /api/admin/cajas/<caja_id>/achiques/`: lista los achiques de una caja, con fecha, sesión, usuario, monto y motivo. Requiere administrador o gerente.
+- La escena de administración consulta los informes de recaudación/ganancia con la fecha seleccionada; el listado de cajas permite abrir el historial de achiques por caja.
+
+El botón **Volver al inicio** de la pantalla de facturación vuelve a `Home.tscn` en modo `admin`, sin cerrar la sesión de caja ni eliminar su identificador en memoria. La caja permanece abierta en el backend hasta ejecutar el flujo explícito de cierre.
+
+## Configuración de Django
+
+`Project/settings.py` lee `Backend/.env`. Copiar `.env.example` a `.env` y configurar `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS` y las variables `DB_*`. No usar `DEBUG=True`, `ALLOWED_HOSTS=*` ni claves de desarrollo en producción.

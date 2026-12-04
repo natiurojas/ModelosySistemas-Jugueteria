@@ -226,6 +226,95 @@
                 android:textSize="14sp" />
 
 
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="Código de barras"
+                android:textColor="#27344A"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/edtBarcode"
+                    android:layout_width="0dp"
+                    android:layout_height="50dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/search_background"
+                    android:hint="Escaneá o ingresá el código"
+                    android:inputType="text"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:singleLine="true"
+                    android:textColor="#27344A"
+                    android:textColorHint="#A5A5A5"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/btnScanBarcode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="50dp"
+                    android:layout_marginStart="8dp"
+                    android:text="Escanear"
+                    android:textAllCaps="false" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="Ganancia porcentual (%)"
+                android:textColor="#27344A"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/edtProfit"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/search_background"
+                android:hint="10"
+                android:inputType="numberDecimal"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:singleLine="true"
+                android:text="10"
+                android:textColor="#27344A"
+                android:textColorHint="#A5A5A5"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="IVA (%)"
+                android:textColor="#27344A"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/edtVat"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/search_background"
+                android:hint="21"
+                android:inputType="numberDecimal"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:singleLine="true"
+                android:text="21"
+                android:textColor="#27344A"
+                android:textColorHint="#A5A5A5"
+                android:textSize="14sp" />
+
             <!-- ================================= -->
             <!-- PRECIO                             -->
             <!-- ================================= -->
@@ -236,7 +325,7 @@
 
                 android:layout_marginTop="18dp"
 
-                android:text="Precio"
+                android:text="Precio de ingreso / costo"
                 android:textColor="#27344A"
                 android:textSize="14sp"
                 android:textStyle="bold" />

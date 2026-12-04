@@ -1,6 +1,8 @@
 package com.example.jugueteria
 
 import android.os.Bundle
+import android.content.Intent
+import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
@@ -10,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import java.security.SecureRandom
 
 class AddEditProductActivity : AppCompatActivity() {
 
@@ -22,6 +25,19 @@ class AddEditProductActivity : AppCompatActivity() {
     private lateinit var edtCategory: EditText
     private lateinit var edtPrice: EditText
     private lateinit var edtStock: EditText
+    private lateinit var edtBarcode: EditText
+    private lateinit var edtProfit: EditText
+    private lateinit var edtVat: EditText
+    private lateinit var btnScanBarcode: Button
+
+    private val scanBarcodeLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val scanned = result.data?.getStringExtra("barcode").orEmpty()
+            if (scanned.isNotBlank()) edtBarcode.setText(scanned)
+        }
+    }
 
     private lateinit var btnSave: Button
     private lateinit var btnBack: ImageButton
@@ -92,6 +108,14 @@ class AddEditProductActivity : AppCompatActivity() {
         edtStock =
             findViewById(R.id.edtStock)
 
+        edtVat = findViewById(R.id.edtVat)
+
+        edtProfit = findViewById(R.id.edtProfit)
+
+        edtBarcode = findViewById(R.id.edtBarcode)
+
+        btnScanBarcode = findViewById(R.id.btnScanBarcode)
+
         btnSave =
             findViewById(R.id.btnSave)
 
@@ -142,6 +166,21 @@ class AddEditProductActivity : AppCompatActivity() {
         // VOLVER
         // =================================
 
+
+        btnScanBarcode.setOnClickListener {
+
+            val intent = Intent(
+                this,
+                BarcodeProductActivity::class.java
+            )
+
+            // Indicamos que queremos devolver el código,
+            // no buscar un producto existente.
+            intent.putExtra("RETURN_BARCODE", true)
+
+            scanBarcodeLauncher.launch(intent)
+        }
+
         btnBack.setOnClickListener {
 
             finish()
@@ -155,6 +194,19 @@ class AddEditProductActivity : AppCompatActivity() {
 
             guardarProducto()
         }
+    }
+
+    private fun generarCodigoBarras(): String {
+        val random = SecureRandom()
+
+        // Genera un número entre 0 y 9.999.999.999
+        val numero = random.nextLong(10_000_000_000L)
+
+        // Completa con ceros hasta alcanzar 10 dígitos
+        val sufijo = numero.toString().padStart(10, '0')
+
+        // Agrega el prefijo 999
+        return "999$sufijo"
     }
 
     // =====================================
@@ -212,7 +264,7 @@ class AddEditProductActivity : AppCompatActivity() {
             )
 
             edtPrice.setText(
-                product.price.toString()
+                (if (product.costPrice > 0) product.costPrice else product.price).toString()
             )
 
             edtStock.setText(
@@ -251,6 +303,11 @@ class AddEditProductActivity : AppCompatActivity() {
             edtStock.text
                 .toString()
                 .trim()
+
+        var barcode = edtBarcode.text.toString().trim()
+
+        val profitText = edtProfit.text.toString().trim()
+        val vatText = edtVat.text.toString().trim()
 
         // =================================
         // VALIDACIONES
@@ -309,6 +366,19 @@ class AddEditProductActivity : AppCompatActivity() {
             return
         }
 
+        val profit = profitText.toDoubleOrNull()
+        if (profit == null || profit < 0 || profit > 1000) {
+            edtProfit.error = "Porcentaje de ganancia inválido"
+            edtProfit.requestFocus()
+            return
+        }
+        val vat = vatText.toDoubleOrNull()
+        if (vat == null || vat < 0 || vat > 100) {
+            edtVat.error = "IVA inválido"
+            edtVat.requestFocus()
+            return
+        }
+
         val stock =
             stockText.toIntOrNull()
 
@@ -320,6 +390,18 @@ class AddEditProductActivity : AppCompatActivity() {
             edtStock.requestFocus()
 
             return
+        }
+
+        // Si no se ingresó ni escaneó un código, generar uno automáticamente
+        if (barcode.isBlank()) {
+            barcode = generarCodigoBarras()
+            edtBarcode.setText(barcode)
+
+            Toast.makeText(
+                this,
+                "Código de barras generado: $barcode",
+                Toast.LENGTH_LONG
+            ).show()
         }
 
         // =================================
@@ -334,7 +416,11 @@ class AddEditProductActivity : AppCompatActivity() {
                 price = price,
                 stock = stock,
                 category = category,
-                imageRes = ""
+                imageRes = "",
+                barcode = barcode,
+                costPrice = price,
+                profitPercent = profit,
+                vatPercent = vat
             )
 
         btnSave.isEnabled = false

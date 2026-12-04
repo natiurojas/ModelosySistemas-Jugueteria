@@ -185,11 +185,11 @@ class AdminCajasView(generics.ListCreateAPIView):
 def ProductoPorCodigoBarras(request, codigo):
     # Usa la tabla `productos` del dump SQL original (columna `codigo_barra`).
     with connection.cursor() as cursor:
-        cursor.execute("SELECT id, descripcion, precio_final, stock, codigo_barra, familia FROM productos WHERE codigo_barra = %s AND activo = 1 LIMIT 1", [codigo])
+        cursor.execute("SELECT id, descripcion, precio_final, stock, codigo_barra, familia, COALESCE(precio_costo,0), COALESCE(ganancia_porcentual,0), COALESCE(iva,0) FROM productos WHERE codigo_barra = %s AND activo = 1 LIMIT 1", [codigo])
         row = cursor.fetchone()
     if not row:
         return Response({"detail": "Producto no encontrado"}, status=status.HTTP_404_NOT_FOUND)
-    return Response({"id": row[0], "nombre": row[1] or "Producto", "descripcion": row[1] or "", "precio": float(row[2] or 0), "stock": int(row[3] or 0), "codigo_barra": row[4], "categoria": row[5] or ""})
+    return Response(_product_dict(row))
 
 # API REST para Android: las tablas de productos, facturas y factura_detalle
 # pertenecen al dump SQL original, no a los modelos de ejemplo del carrito.
@@ -202,9 +202,13 @@ from rest_framework import status
 
 
 def _product_dict(row):
-    return {"id": int(row[0]), "nombre": row[1] or "Producto", "descripcion": row[1] or "",
-            "precio": float(row[2] or 0), "stock": int(row[3] or 0), "codigo_barra": row[4],
-            "categoria": row[5] or ""}
+    return {
+        "id": int(row[0]), "nombre": row[1] or "Producto", "descripcion": row[1] or "",
+        "precio": float(row[2] or 0), "stock": int(row[3] or 0),
+        "codigo_barra": row[4] or "", "categoria": row[5] or "",
+        "precio_costo": float(row[6] or 0), "ganancia_porcentual": float(row[7] or 0),
+        "iva": float(row[8] or 0),
+    }
 
 
 PRODUCTOS_POR_PAGINA = 50
@@ -212,7 +216,6 @@ PRODUCTOS_POR_PAGINA_MAX = 200
 
 
 def _int_param(value, default, minimum, maximum=None):
-    """Convierte un query param a entero acotado, con valor por defecto seguro."""
     try:
         number = int(value)
     except (TypeError, ValueError):
@@ -223,170 +226,118 @@ def _int_param(value, default, minimum, maximum=None):
     return number
 
 
+def _barcode_for_product(product_id):
+    # Prefijo 999 + identificador secuencial de 10 dígitos.
+    return "999" + str(int(product_id)).zfill(10)
+
+
+def _product_select_sql():
+    return ("id, descripcion, precio_final, stock, codigo_barra, familia, "
+            "COALESCE(precio_costo,0), COALESCE(ganancia_porcentual,0), COALESCE(iva,0)")
+
+
 @api_view(["GET", "POST"])
 def AndroidProductos(request):
     if request.method == "GET":
         q = (request.query_params.get("search") or "").strip()
         limit = _int_param(request.query_params.get("limit"), PRODUCTOS_POR_PAGINA, 1, PRODUCTOS_POR_PAGINA_MAX)
         offset = _int_param(request.query_params.get("offset"), 0, 0)
-
-        where = "activo=1"
-        params = []
+        where, params = "activo=1", []
         if q:
             like = f"%{q}%"
             where += " AND (descripcion LIKE %s OR codigo LIKE %s OR codigo_barra LIKE %s OR CAST(id AS CHAR) LIKE %s)"
             params = [like, like, like, like]
-
         with connection.cursor() as cursor:
             cursor.execute(f"SELECT COUNT(*) FROM productos WHERE {where}", params)
             total = int(cursor.fetchone()[0] or 0)
-            cursor.execute(
-                f"SELECT id, descripcion, precio_final, stock, codigo_barra, familia "
-                f"FROM productos WHERE {where} ORDER BY descripcion, id LIMIT %s OFFSET %s",
-                params + [limit, offset],
-            )
+            cursor.execute(f"SELECT {_product_select_sql()} FROM productos WHERE {where} ORDER BY descripcion, id LIMIT %s OFFSET %s", params + [limit, offset])
             rows = cursor.fetchall()
-
-        # Se mantiene el formato List<ApiProduct>; el total viaja en un header
-        # para que los clientes puedan paginar sin descargar todo el catálogo.
         response = Response([_product_dict(r) for r in rows])
         response["X-Total-Count"] = str(total)
         response["X-Limit"] = str(limit)
         response["X-Offset"] = str(offset)
         return response
+
     if not request.user.is_authenticated:
-        return Response({"detail":"Autenticación requerida"}, status=401)
+        return Response({"detail": "Autenticación requerida"}, status=401)
     if not (request.user.is_staff or request.user.is_superuser or getattr(getattr(request.user, "perfil_sistema", None), "rol", "") in ["administrador", "gerente", "deposito"]):
-        return Response({"detail":"No tenés permisos para administrar productos"}, status=403)
+        return Response({"detail": "No tenés permisos para administrar productos"}, status=403)
     data = request.data
-    print("\n========== REGISTRO PRODUCTO ==========")
-    print("DATA COMPLETA:", data)
-    print("codigo_barra:", data.get("codigo_barra"))
-    print("codigo_barras:", data.get("codigo_barras"))
-    print("=======================================\n")
-
     nombre = str(data.get("descripcion", data.get("nombre", ""))).strip()
-
-    codigo_barra = str(
-        data.get("codigo_barra") or ""
-    ).strip()
-
-    if not codigo_barra:
-        return Response(
-            {"detail": "El código de barras es obligatorio."},
-            status=400
-        )
-
-    if len(codigo_barra) > 50:
-        return Response(
-            {"detail": "El código de barras no puede superar los 50 caracteres."},
-            status=400
-        )
-
+    barcode = str(data.get("codigo_barra") or data.get("codigo_barras") or "").strip()
     try:
-        precio = float(data.get("precio_final", data.get("precio", 0)))
-    except (TypeError, ValueError):
-        return Response({"detail": "Precio inválido"}, status=400)
-
-    try:
+        cost = float(data.get("precio_costo", data.get("precio_final", data.get("precio", 0))))
+        profit = float(data.get("ganancia_porcentual", 10))
+        vat = float(data.get("iva", 21))
         stock = int(data.get("stock", 0))
     except (TypeError, ValueError):
-        return Response({"detail": "Stock inválido"}, status=400)
-
-    if not nombre or precio < 0 or stock < 0:
-        return Response(
-            {"detail": "Nombre, precio y stock válidos son obligatorios"},
-            status=400
-        )   
-
+        return Response({"detail": "Precio, porcentajes o stock inválidos."}, status=400)
+    if not nombre or cost < 0 or stock < 0 or profit < 0 or vat < 0 or profit > 1000 or vat > 100:
+        return Response({"detail": "Nombre, costo, porcentajes e inventario deben ser válidos."}, status=400)
+    sale_price = round(cost * (1 + profit / 100) * (1 + vat / 100), 2)
     with connection.cursor() as cursor:
-
-        cursor.execute(
-            """
+        if barcode:
+            cursor.execute("SELECT id FROM productos WHERE codigo_barra=%s LIMIT 1", [barcode])
+            if cursor.fetchone():
+                return Response({"detail": "Ya existe un producto con ese código de barras."}, status=409)
+        cursor.execute("""
             INSERT INTO productos
-            (descripcion, precio_final, stock, familia, activo, codigo_barra)
-            VALUES (%s, %s, %s, %s, 1, %s)
-            """,
-            [
-                nombre,
-                precio,
-                stock,
-                data.get("familia", "JUGUETE"),
-                codigo_barra
-            ]
-        )
-
-        pid = cursor.lastrowid
-
-        cursor.execute(
-            """
-            SELECT id, descripcion, precio_final, stock, codigo_barra, familia
-            FROM productos
-            WHERE id = %s
-            """,
-            [pid]
-        )
-        producto = cursor.fetchone()
-        print("\n========== PRODUCTO GUARDADO ==========")
-        print("ID:", producto[0])
-        print("DESCRIPCION:", producto[1])
-        print("CODIGO BARRA:", producto[2])
-        print("=======================================\n")
+            (descripcion, precio_costo, ganancia_porcentual, iva, precio_final, stock, familia, activo, codigo_barra)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,1,%s)
+        """, [nombre, cost, profit, vat, sale_price, stock, data.get("familia", "JUGUETE"), barcode or None])
+        product_id = cursor.lastrowid
+        if not barcode:
+            barcode = _barcode_for_product(product_id)
+            cursor.execute("UPDATE productos SET codigo_barra=%s WHERE id=%s", [barcode, product_id])
+        cursor.execute(f"SELECT {_product_select_sql()} FROM productos WHERE id=%s", [product_id])
         return Response(_product_dict(cursor.fetchone()), status=201)
+
 
 @api_view(["GET", "PATCH", "PUT", "DELETE"])
 @permission_classes([IsAuthenticated])
 def AndroidProductoDetalle(request, pk):
     if request.method == "GET":
-        # Consulta puntual: evita tener que pedir/buscar en todo el listado.
         with connection.cursor() as cursor:
-            cursor.execute("SELECT id, descripcion, precio_final, stock, codigo_barra, familia FROM productos WHERE id=%s AND activo=1", [pk])
+            cursor.execute(f"SELECT {_product_select_sql()} FROM productos WHERE id=%s AND activo=1", [pk])
             row = cursor.fetchone()
         if not row:
             return Response({"detail": "Producto no encontrado"}, status=404)
         return Response(_product_dict(row))
     if not (request.user.is_staff or request.user.is_superuser or getattr(getattr(request.user, "perfil_sistema", None), "rol", "") in ["administrador", "gerente", "deposito"]):
-        return Response({"detail":"No tenés permisos para administrar productos"}, status=403)
+        return Response({"detail": "No tenés permisos para administrar productos"}, status=403)
     with connection.cursor() as cursor:
-        cursor.execute("SELECT id, descripcion, precio_final, stock, codigo_barra, familia FROM productos WHERE id=%s AND activo=1", [pk]); row=cursor.fetchone()
-        if not row: return Response({"detail":"Producto no encontrado"}, status=404)
+        cursor.execute(f"SELECT {_product_select_sql()} FROM productos WHERE id=%s AND activo=1", [pk])
+        row = cursor.fetchone()
+        if not row:
+            return Response({"detail": "Producto no encontrado"}, status=404)
         if request.method == "DELETE":
-            cursor.execute("UPDATE productos SET activo=0 WHERE id=%s", [pk]); return Response(status=204)
-        data=request.data
-        nombre=str(data.get("descripcion", data.get("nombre", row[1] or ""))).strip()
-        codigo_barra = str(
-            data.get("codigo_barra", row[4] or "")
-        ).strip()
-        try: precio=float(data.get("precio_final", data.get("precio", row[2] or 0))); stock=int(data.get("stock", row[3] or 0))
-        except (TypeError, ValueError): return Response({"detail":"Precio o stock inválido"}, status=400)
-        if not codigo_barra:
-            return Response(
-                {"detail": "El código de barras es obligatorio"},
-                status=400
-            )
-
-        if len(codigo_barra) > 50:
-            return Response(
-                {"detail": "El código de barras no puede superar los 50 caracteres"},
-                status=400
-            )
+            cursor.execute("UPDATE productos SET activo=0 WHERE id=%s", [pk])
+            return Response(status=204)
+        data = request.data
+        nombre = str(data.get("descripcion", data.get("nombre", row[1] or ""))).strip()
+        barcode = str(data.get("codigo_barra", row[4] or "")).strip()
+        try:
+            cost = float(data.get("precio_costo", row[6] or 0))
+            profit = float(data.get("ganancia_porcentual", row[7] if row[7] is not None else 10))
+            vat = float(data.get("iva", row[8] if row[8] is not None else 21))
+            stock = int(data.get("stock", row[3] or 0))
+        except (TypeError, ValueError):
+            return Response({"detail": "Precio, porcentajes o stock inválidos."}, status=400)
+        if not nombre or cost < 0 or stock < 0 or profit < 0 or vat < 0 or profit > 1000 or vat > 100:
+            return Response({"detail": "Nombre, costo, porcentajes e inventario deben ser válidos."}, status=400)
+        if not barcode:
+            barcode = _barcode_for_product(pk)
+        cursor.execute("SELECT id FROM productos WHERE codigo_barra=%s AND id<>%s LIMIT 1", [barcode, pk])
+        if cursor.fetchone():
+            return Response({"detail": "Ya existe otro producto con ese código de barras."}, status=409)
+        sale_price = round(cost * (1 + profit / 100) * (1 + vat / 100), 2)
         cursor.execute("""
-            UPDATE productos
-            SET descripcion=%s,
-            precio_final=%s,
-            stock=%s,
-            familia=%s,
-            codigo_barra=%s
-            WHERE id=%s
-        """, [
-            nombre,
-            precio,
-            stock,
-            data.get("familia", row[5] or ""),
-            codigo_barra,
-            pk
-        ])
-        cursor.execute("SELECT id, descripcion, precio_final, stock, codigo_barra, familia FROM productos WHERE id=%s", [pk]); return Response(_product_dict(cursor.fetchone()))
+            UPDATE productos SET descripcion=%s, precio_costo=%s, ganancia_porcentual=%s, iva=%s,
+                precio_final=%s, stock=%s, familia=%s, codigo_barra=%s WHERE id=%s
+        """, [nombre, cost, profit, vat, sale_price, stock, data.get("familia", row[5] or ""), barcode or None, pk])
+        cursor.execute(f"SELECT {_product_select_sql()} FROM productos WHERE id=%s", [pk])
+        return Response(_product_dict(cursor.fetchone()))
+
 
 @api_view(["POST", "GET"])
 @permission_classes([IsAuthenticated])

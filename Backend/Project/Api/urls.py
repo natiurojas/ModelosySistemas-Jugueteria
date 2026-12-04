@@ -53,8 +53,9 @@ urlpatterns += [
     path("api/cajero/escaner/<str:scanner_token>/", CajeroScannerEnviar, name="cajero_scanner_enviar"),
 ]
 
-from .pos_extra import crear_voucher, validar_voucher, crear_achique, cerrar_caja_con_arqueo, informes_cierre_caja, emitir_nota_credito
+from .pos_extra import crear_voucher, validar_voucher, crear_achique, cerrar_caja_con_arqueo, informes_cierre_caja, emitir_nota_credito, listar_achiques_caja
 urlpatterns += [
+    path("api/admin/cajas/<int:caja_id>/achiques/", listar_achiques_caja, name="admin_caja_achiques"),
     path("api/cajero/vouchers/crear/", crear_voucher, name="cajero_crear_voucher"),
     path("api/cajero/vouchers/validar/", validar_voucher, name="cajero_validar_voucher"),
     path("api/cajero/cajas/<int:caja_id>/achiques/", crear_achique, name="cajero_crear_achique"),

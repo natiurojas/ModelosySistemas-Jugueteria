@@ -15,7 +15,11 @@ data class Product(
     val description: String,
     val category: String,
     val price: Double,
-    val stock: Int
+    val stock: Int,
+    val barcode: String = "",
+    val costPrice: Double = 0.0,
+    val profitPercent: Double = 0.0,
+    val vatPercent: Double = 0.0
 )
 
 class ProductViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
